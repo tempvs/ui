@@ -1,6 +1,7 @@
 import React from "react";
 import { Button, Form, Modal } from "react-bootstrap";
 
+import AliasHelp from "../../component/AliasHelp";
 import PlusActionButton from "../../component/PlusActionButton";
 import Spinner from "../../component/Spinner";
 import DismissibleCoachmark from "../../component/DismissibleCoachmark";
@@ -85,9 +86,12 @@ export default function ClubProfilesSection({
           />
         </Form.Group>
         <Form.Group controlId="clubAlias" className="profile-entry-group">
-          <Form.Label className="profile-entry-label">
-            {t("profile.field.alias", "Alias")}
-          </Form.Label>
+          <div className="profile-entry-label d-flex align-items-center gap-1">
+            <Form.Label className="mb-0">
+              {t("profile.field.alias", "Alias")}
+            </Form.Label>
+            <AliasHelp kind="profile" />
+          </div>
           <Form.Control
             className="profile-entry-input profile-entry-select"
             name="alias"

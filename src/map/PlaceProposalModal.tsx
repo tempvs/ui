@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Alert, Button, Form, Modal } from "react-bootstrap";
 
+import AliasHelp from "../component/AliasHelp";
 import {
   amendMapPlaceProposal,
   findLikelyDuplicateMapPlaces,
@@ -251,8 +252,11 @@ export default function PlaceProposalModal({
                   placeholder="Comma-separated aliases"
                 />
               </Form.Group>
-              <Form.Group className="mb-2">
-                <Form.Label>URL alias (optional)</Form.Label>
+              <Form.Group controlId="place-proposal-url-alias" className="mb-2">
+                <div className="d-flex align-items-center gap-1 mb-2">
+                  <Form.Label className="mb-0">URL alias (optional)</Form.Label>
+                  <AliasHelp kind="place" />
+                </div>
                 <Form.Control
                   value={urlAlias}
                   onChange={(event) => setUrlAlias(event.target.value)}
@@ -261,7 +265,7 @@ export default function PlaceProposalModal({
                   maxLength={96}
                 />
                 <Form.Text className="text-muted">
-                  Lowercase letters, numbers, and hyphens. Historical names above are separate.
+                  Lowercase letters, numbers, and hyphens.
                 </Form.Text>
               </Form.Group>
               <Form.Group>

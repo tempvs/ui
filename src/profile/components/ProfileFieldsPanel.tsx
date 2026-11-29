@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Overlay, Popover } from "react-bootstrap";
 
+import AliasHelp from "../../component/AliasHelp";
 import EditableSelectFieldRow from "../../component/EditableSelectFieldRow";
 import EditableTextFieldRow from "../../component/EditableTextFieldRow";
 import { formatHistoricalRange } from "../../component/HistoricalRangeFilter";
@@ -191,7 +192,12 @@ export default function ProfileFieldsPanel({
       />
       <div ref={aliasAnchorRef}>
         <EditableTextFieldRow
-          label={t("profile.field.alias", "Alias")}
+          label={
+            <span className="d-inline-flex align-items-center gap-1">
+              {t("profile.field.alias", "Alias")}
+              <AliasHelp kind="profile" />
+            </span>
+          }
           editable={editable}
           value={state.alias || ""}
           readOnlyValue={state.alias || "-"}

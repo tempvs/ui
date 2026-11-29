@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Button, Form } from "react-bootstrap";
 import { useIntl } from "react-intl";
 import { getPeriodLabel, getPeriodOptionLabel, PERIODS, Period } from "../util/periods";
+import AliasHelp from "../component/AliasHelp";
 import OptionLabelSelect from "../component/OptionLabelSelect";
 import { ClubDraft } from "./clubApi";
 import ProfilePicker, {
@@ -66,7 +67,10 @@ export default function ClubForm({
           />
         </Form.Group>
         <Form.Group controlId="club-alias" className="mb-3">
-          <Form.Label>{t("alias", "Alias")}</Form.Label>
+          <div className="d-flex align-items-center gap-1 mb-2">
+            <Form.Label className="mb-0">{t("alias", "Alias")}</Form.Label>
+            <AliasHelp kind="club" />
+          </div>
           <Form.Control
             maxLength={40}
             pattern="[a-z][a-z0-9-]{2,39}"

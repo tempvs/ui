@@ -3,6 +3,7 @@ import { Alert, Button, Form } from "react-bootstrap";
 import { Link, useNavigate } from "react-router-dom";
 
 import { getViewer, type Viewer } from "../auth/viewerApi";
+import AliasHelp from "../component/AliasHelp";
 import PageLayout from "../component/PageLayout";
 import PlaceSearchAutocomplete from "../component/PlaceSearchAutocomplete";
 import SectionBreadcrumb from "../component/SectionBreadcrumb";
@@ -510,8 +511,11 @@ export default function MapPlaceEditPage({ id }: MapPlaceEditPageProps) {
                     disabled={!editable}
                   />
                 </Form.Group>
-                <Form.Group className="mb-3">
-                  <Form.Label>URL alias (optional)</Form.Label>
+                <Form.Group controlId="map-place-url-alias" className="mb-3">
+                  <div className="d-flex align-items-center gap-1 mb-2">
+                    <Form.Label className="mb-0">URL alias (optional)</Form.Label>
+                    <AliasHelp kind="place" />
+                  </div>
                   <Form.Control
                     value={alias}
                     onChange={(event) => setAlias(event.target.value)}
@@ -521,8 +525,7 @@ export default function MapPlaceEditPage({ id }: MapPlaceEditPageProps) {
                     disabled={!editable}
                   />
                   <Form.Text className="text-muted">
-                    Lowercase letters, numbers, and hyphens. This controls a
-                    readable public URL, not the historical names above.
+                    Lowercase letters, numbers, and hyphens.
                   </Form.Text>
                 </Form.Group>
                 <fieldset

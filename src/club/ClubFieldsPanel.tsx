@@ -1,6 +1,7 @@
 import React from "react";
 import { useIntl } from "react-intl";
 
+import AliasHelp from "../component/AliasHelp";
 import EditableDescriptionField from "../component/EditableDescriptionField";
 import EditableSelectFieldRow from "../component/EditableSelectFieldRow";
 import { SaveStatus } from "../component/EditableFieldRow";
@@ -55,7 +56,11 @@ export default function ClubFieldsPanel({
         errorTitle="Save failed"
       />
       <EditableTextFieldRow
-        label="Alias"
+        label={
+          <span className="d-inline-flex align-items-center gap-1">
+            Alias <AliasHelp kind="club" />
+          </span>
+        }
         editable={editable}
         value={club.alias || ""}
         readOnlyValue={club.alias ? `@${club.alias}` : "-"}

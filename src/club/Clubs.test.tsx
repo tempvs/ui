@@ -7,10 +7,12 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { IntlProvider } from "react-intl";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import ClubPage from "./ClubPage";
 import ClubAdminPage from "./ClubAdminPage";
+import ClubForm from "./ClubForm";
 import ClubsPage from "./ClubsPage";
 import ProfileClubPanel from "./ProfileClubPanel";
 import ProfileFollowedClubsPanel from "./ProfileFollowedClubsPanel";
@@ -19,6 +21,7 @@ import ClubPhotoPanel from "./ClubPhotoPanel";
 import * as api from "./clubApi";
 import * as profileApi from "../profile/profileApi";
 import * as eventApi from "../event/eventApi";
+import messages from "../translations/en.json";
 
 jest.mock("./clubApi", () => ({
   ...jest.requireActual("./clubApi"),
@@ -221,6 +224,32 @@ test("alias club pages load members and followers using the resolved club id", a
   ).toBeInTheDocument();
   expect(api.getParticipants).toHaveBeenCalledWith("club-uuid", undefined);
   expect(api.getClubFollowers).toHaveBeenCalledWith("club-uuid", undefined);
+});
+
+test("the club form explains its alias on hover and keyboard focus", async () => {
+  const user = userEvent.setup();
+  const onSave = jest.fn();
+  render(
+    <IntlProvider locale="en" messages={messages}>
+      <ClubForm busy={false} onSave={onSave} onCancel={jest.fn()} />
+    </IntlProvider>,
+  );
+
+  expect(screen.getByRole("textbox", { name: "Alias" })).toBeInTheDocument();
+  await user.type(screen.getByRole("textbox", { name: "Club name" }), club.name);
+  const help = screen.getByRole("button", { name: "About the alias" });
+  expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+
+  await user.hover(help);
+  expect(await screen.findByRole("tooltip")).toHaveTextContent("/clubs/longbow");
+  await user.unhover(help);
+  await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
+
+  await user.tab();
+  expect(help).toHaveFocus();
+  expect(await screen.findByRole("tooltip")).toHaveTextContent("/clubs/longbow");
+  await user.keyboard("{Enter}");
+  expect(onSave).not.toHaveBeenCalled();
 });
 
 test("a signed-in user can follow and unfollow a club through any owned profile", async () => {
