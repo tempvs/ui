@@ -1022,7 +1022,10 @@ function StashItemPage() {
       >
         <Modal.Header closeButton>
           <Modal.Title>
-            {t("profile.stash.sourceAdd", "Add source")}
+            {t(
+              "profile.stash.sourceLinkModalTitle",
+              "Link existing sources from the library",
+            )}
           </Modal.Title>
         </Modal.Header>
         <Modal.Body>
