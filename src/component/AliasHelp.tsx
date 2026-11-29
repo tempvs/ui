@@ -7,17 +7,17 @@ const descriptions = defineMessages({
   profile: {
     id: "alias.help.profile",
     defaultMessage:
-      "An alias is the short name in the profile’s link, like ada in /profile/ada.",
+      "An alias is the short name at the end of the profile’s web address in your browser.",
   },
   club: {
     id: "alias.help.club",
     defaultMessage:
-      "An alias is the short name in the club’s link, like longbow in /clubs/longbow.",
+      "An alias is the short name at the end of the club’s web address in your browser.",
   },
   place: {
     id: "alias.help.place",
     defaultMessage:
-      "An alias is the short name in the place’s link, like rome-italy in /map/place/rome-italy.",
+      "An alias is the short name at the end of the place’s web address in your browser.",
   },
 });
 

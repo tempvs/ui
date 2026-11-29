@@ -2,6 +2,7 @@ import React from "react";
 import { useIntl } from "react-intl";
 
 import AliasHelp from "../component/AliasHelp";
+import AliasInput from "../component/AliasInput";
 import EditableDescriptionField from "../component/EditableDescriptionField";
 import EditableSelectFieldRow from "../component/EditableSelectFieldRow";
 import { SaveStatus } from "../component/EditableFieldRow";
@@ -13,6 +14,7 @@ import PlacePickerField, {
 import type { MapPlace } from "../map/mapApi";
 import { loadClubRelatedMapContent } from "../map/ownedMapContent";
 import { PERIODS, getPeriodLabel, getPeriodOptionLabel } from "../util/periods";
+import { formatAlias } from "../util/formatAlias";
 import { Club, ClubDraft } from "./clubApi";
 
 export type ClubField = keyof ClubDraft;
@@ -62,8 +64,9 @@ export default function ClubFieldsPanel({
           </span>
         }
         editable={editable}
+        inputAs={AliasInput}
         value={club.alias || ""}
-        readOnlyValue={club.alias ? `@${club.alias}` : "-"}
+        readOnlyValue={formatAlias(club.alias) || "-"}
         onChange={(event) => onChange("alias", event.target.value)}
         onBlur={() => onBlur("alias")}
         status={statuses.alias}

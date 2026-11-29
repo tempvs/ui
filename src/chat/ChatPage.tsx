@@ -18,6 +18,7 @@ import {
   searchProfiles,
 } from "../profile/profileApi";
 import { Profile } from "../profile/profileTypes";
+import { formatAlias } from "../util/formatAlias";
 import { type PublicMapReference } from "../map/MapReferenceAttachment";
 import { EntityReferenceComposer, referencesForTrimmedText, type EntityReference } from "../component/entityReferences";
 import MapSnapshotPicker, {
@@ -49,7 +50,7 @@ function buildProfileLabel(profile: Profile | null | undefined) {
   }
   const fullName =
     `${profile.firstName || ""} ${profile.lastName || ""}`.trim();
-  return fullName || profile.alias || `Profile ${profile.id}`;
+  return fullName || formatAlias(profile.alias) || `Profile ${profile.id}`;
 }
 
 function buildProfileMeta(profile: Profile | null | undefined) {
@@ -57,15 +58,15 @@ function buildProfileMeta(profile: Profile | null | undefined) {
     return "";
   }
 
-  const alias = (profile.alias || "").trim();
+  const alias = formatAlias(profile.alias);
   const email = (profile.profileEmail || "").trim();
 
   if (alias && email) {
-    return `@${alias} • ${email}`;
+    return `${alias} • ${email}`;
   }
 
   if (alias) {
-    return `@${alias}`;
+    return alias;
   }
 
   return email;

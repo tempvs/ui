@@ -1,4 +1,5 @@
 import { SharedReadCache } from "../util/sharedRead";
+import { formatAlias } from "../util/formatAlias";
 import { getClub, type Club } from "../club/clubApi";
 import { getSource, type LibrarySource, type LibrarySourceImage } from "../library/libraryApi";
 import { getImageThumbnails } from "../image/imageApi";
@@ -753,7 +754,7 @@ function profileLabel(profile: Profile): string {
   return (
     profile.nickName?.trim() ||
     `${profile.firstName ?? ""} ${profile.lastName ?? ""}`.trim() ||
-    profile.alias?.trim() ||
+    formatAlias(profile.alias) ||
     "Profile"
   );
 }

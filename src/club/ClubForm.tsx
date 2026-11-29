@@ -3,7 +3,9 @@ import { Button, Form } from "react-bootstrap";
 import { useIntl } from "react-intl";
 import { getPeriodLabel, getPeriodOptionLabel, PERIODS, Period } from "../util/periods";
 import AliasHelp from "../component/AliasHelp";
+import AliasInput from "../component/AliasInput";
 import OptionLabelSelect from "../component/OptionLabelSelect";
+import { formatAlias } from "../util/formatAlias";
 import { ClubDraft } from "./clubApi";
 import ProfilePicker, {
   ProfilePickerOption,
@@ -44,7 +46,7 @@ export default function ClubForm({
     value: String(profile.id),
     label:
       [profile.firstName, profile.lastName].filter(Boolean).join(" ") ||
-      profile.alias ||
+      formatAlias(profile.alias) ||
       "Profile",
     profile,
   }));
@@ -72,6 +74,7 @@ export default function ClubForm({
             <AliasHelp kind="club" />
           </div>
           <Form.Control
+            as={AliasInput}
             maxLength={40}
             pattern="[a-z][a-z0-9-]{2,39}"
             value={draft.alias || ""}

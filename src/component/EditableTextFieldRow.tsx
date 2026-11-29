@@ -15,6 +15,7 @@ type EditableTextFieldRowProps = {
   status?: SaveStatus;
   placeholder?: string;
   type?: string;
+  inputAs?: React.ElementType;
   className?: string;
   fieldMaxWidth?: string;
   savingTitle?: string;
@@ -33,6 +34,7 @@ export default function EditableTextFieldRow({
   status = null,
   placeholder,
   type = 'text',
+  inputAs,
   className = 'mb-2',
   fieldMaxWidth = '100%',
   savingTitle = 'Saving',
@@ -44,6 +46,7 @@ export default function EditableTextFieldRow({
       editable={editable}
       control={(
         <Form.Control
+          as={inputAs}
           type={type}
           value={value}
           onChange={onChange}

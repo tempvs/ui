@@ -1,0 +1,20 @@
+.alias-input {
+  --alias-input-padding: 0.75rem;
+  position: relative;
+}
+
+.inline-editable-control .alias-input {
+  --alias-input-padding: 0rem;
+}
+
+.alias-input-prefix {
+  position: absolute;
+  inset-inline-start: calc(var(--alias-input-padding) + 1px);
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.alias-input-prefixed > input.form-control {
+  padding-inline-start: calc(var(--alias-input-padding) + 1em);
+}

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Overlay, Popover } from "react-bootstrap";
 
 import AliasHelp from "../../component/AliasHelp";
+import AliasInput from "../../component/AliasInput";
 import EditableSelectFieldRow from "../../component/EditableSelectFieldRow";
 import EditableTextFieldRow from "../../component/EditableTextFieldRow";
 import { formatHistoricalRange } from "../../component/HistoricalRangeFilter";
@@ -11,6 +12,7 @@ import PlacePickerField, {
 import { SaveStatus } from "../../component/EditableFieldRow";
 import { MessageFormatter, Profile, ProfileField } from "../profileTypes";
 import { loadProfileRelatedMapContent } from "../../map/ownedMapContent";
+import { formatAlias } from "../../util/formatAlias";
 import ClubLocationInheritanceButton from "./ClubLocationInheritanceButton";
 import type { Club } from "../../club/clubApi";
 
@@ -199,8 +201,9 @@ export default function ProfileFieldsPanel({
             </span>
           }
           editable={editable}
+          inputAs={AliasInput}
           value={state.alias || ""}
-          readOnlyValue={state.alias || "-"}
+          readOnlyValue={formatAlias(state.alias) || "-"}
           onChange={(event) =>
             onInputChange({
               target: { name: "alias", value: event.target.value },

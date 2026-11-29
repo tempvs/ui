@@ -34,6 +34,7 @@ import {
 import { searchProfilesPage } from "../profile/profileApi";
 import { Profile } from "../profile/profileTypes";
 import { getErrorMessage } from "../util/errors";
+import { formatAlias } from "../util/formatAlias";
 import { Club, listClubs } from "../club/clubApi";
 import { searchEvents, TempvsEvent } from "../event/eventApi";
 import { DEFAULT_HOURGLASS_IMAGE_SRC } from "../component/DefaultHourglassImage";
@@ -51,6 +52,7 @@ type SearchSortOrder = "DATE_ASC" | "DATE_DESC" | "NAME_ASC" | "NAME_DESC";
 const PAGE_SIZE = 20;
 const PROFILE_TYPES: ProfileType[] = ["USER", "CLUB"];
 const RECENT_SEARCHES_KEY = "tempvs-recent-searches";
+const UNNAMED_PROFILE = "Unnamed profile";
 const NAME_SORT_OPTIONS: ResultSortOption[] = [
   { value: "NAME_ASC", label: "Name: A–Z" },
   { value: "NAME_DESC", label: "Name: Z–A" },
@@ -78,12 +80,8 @@ function getProfileTypeLabel(profileType: string | null | undefined) {
   return profileType || "";
 }
 
-function profileDisplayName(profile: Profile): string {
-  return (
-    [profile.firstName, profile.lastName].filter(Boolean).join(" ").trim() ||
-    profile.alias ||
-    "Unnamed profile"
-  );
+function profileFullName(profile: Profile): string {
+  return [profile.firstName, profile.lastName].filter(Boolean).join(" ").trim();
 }
 
 function sortByName<T>(
@@ -231,7 +229,11 @@ export default function SearchDialog({
   const sortOptions =
     activeTab === "events" ? EVENT_SORT_OPTIONS : NAME_SORT_OPTIONS;
   const sortedProfileResults = useMemo(
-    () => sortByName(profileResults, profileDisplayName, sortOrder),
+    () => sortByName(
+      profileResults,
+      (profile) => profileFullName(profile) || profile.alias || UNNAMED_PROFILE,
+      sortOrder,
+    ),
     [profileResults, sortOrder],
   );
   const sortedSourceResults = useMemo(
@@ -1054,7 +1056,8 @@ export default function SearchDialog({
                         )}
                         <div className="search-results-grid">
                           {sortedProfileResults.map((profile) => {
-                            const profileName = profileDisplayName(profile);
+                            const alias = formatAlias(profile.alias);
+                            const profileName = profileFullName(profile) || alias || UNNAMED_PROFILE;
                             const avatar = profilePreviewImages[profile.id];
 
                             return (
@@ -1114,13 +1117,13 @@ export default function SearchDialog({
                                           {getPeriodLabel(intl, profile.period)}
                                         </Badge>
                                       )}
-                                      {profile.alias && (
+                                      {alias && alias !== profileName && (
                                         <Badge
                                           bg="light"
                                           text="dark"
                                           className="border"
                                         >
-                                          @{profile.alias}
+                                          {alias}
                                         </Badge>
                                       )}
                                     </div>

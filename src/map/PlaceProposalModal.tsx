@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Alert, Button, Form, Modal } from "react-bootstrap";
 
 import AliasHelp from "../component/AliasHelp";
+import AliasInput from "../component/AliasInput";
 import {
   amendMapPlaceProposal,
   findLikelyDuplicateMapPlaces,
@@ -258,6 +259,7 @@ export default function PlaceProposalModal({
                   <AliasHelp kind="place" />
                 </div>
                 <Form.Control
+                  as={AliasInput}
                   value={urlAlias}
                   onChange={(event) => setUrlAlias(event.target.value)}
                   placeholder="rome-italy"

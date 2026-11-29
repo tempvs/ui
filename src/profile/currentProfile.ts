@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { formatAlias } from '../util/formatAlias';
 import { Id, Profile } from './profileTypes';
 
 const STORAGE_KEY = 'TEMPVS_CURRENT_PROFILE';
@@ -84,7 +85,7 @@ export function buildProfileLabel(profile: Profile | null | undefined, fallback 
   }
 
   const fullName = `${profile.firstName || ''} ${profile.lastName || ''}`.trim();
-  return fullName || profile.nickName || profile.alias || fallback;
+  return fullName || profile.nickName || formatAlias(profile.alias) || fallback;
 }
 
 export function buildOwnedProfileOptions(userProfile: Profile | null, clubProfiles: Profile[]): CurrentProfileOption[] {

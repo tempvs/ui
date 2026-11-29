@@ -6,6 +6,7 @@ import ProfilePicker, {
   ProfilePickerOption,
 } from "../profile/components/ProfilePicker";
 import { Profile } from "../profile/profileTypes";
+import { formatAlias } from "../util/formatAlias";
 import { Period } from "../util/periods";
 import { EventDraft } from "./eventApi";
 import { browserTimeZone } from "./timeZones";
@@ -31,7 +32,7 @@ export default function EventForm({
         label:
           `${profile.firstName || ""} ${profile.lastName || ""}`.trim() ||
           profile.nickName ||
-          profile.alias ||
+          formatAlias(profile.alias) ||
           "Profile",
         profile,
       })),

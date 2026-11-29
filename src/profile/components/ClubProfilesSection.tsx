@@ -2,6 +2,7 @@ import React from "react";
 import { Button, Form, Modal } from "react-bootstrap";
 
 import AliasHelp from "../../component/AliasHelp";
+import AliasInput from "../../component/AliasInput";
 import PlusActionButton from "../../component/PlusActionButton";
 import Spinner from "../../component/Spinner";
 import DismissibleCoachmark from "../../component/DismissibleCoachmark";
@@ -93,6 +94,7 @@ export default function ClubProfilesSection({
             <AliasHelp kind="profile" />
           </div>
           <Form.Control
+            as={AliasInput}
             className="profile-entry-input profile-entry-select"
             name="alias"
             type="text"

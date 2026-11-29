@@ -222,11 +222,12 @@ test("alias club pages load members and followers using the resolved club id", a
   expect(
     await screen.findByRole("link", { name: "Robin Hood" }),
   ).toBeInTheDocument();
+  expect(screen.getByText("@longbow-company")).toBeInTheDocument();
   expect(api.getParticipants).toHaveBeenCalledWith("club-uuid", undefined);
   expect(api.getClubFollowers).toHaveBeenCalledWith("club-uuid", undefined);
 });
 
-test("the club form explains its alias on hover and keyboard focus", async () => {
+test("the club form explains its alias and submits it without the display prefix", async () => {
   const user = userEvent.setup();
   const onSave = jest.fn();
   render(
@@ -235,21 +236,28 @@ test("the club form explains its alias on hover and keyboard focus", async () =>
     </IntlProvider>,
   );
 
-  expect(screen.getByRole("textbox", { name: "Alias" })).toBeInTheDocument();
+  const alias = screen.getByRole("textbox", { name: "Alias" });
+  expect(alias.parentElement).toHaveTextContent("@");
   await user.type(screen.getByRole("textbox", { name: "Club name" }), club.name);
   const help = screen.getByRole("button", { name: "About the alias" });
   expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
 
   await user.hover(help);
-  expect(await screen.findByRole("tooltip")).toHaveTextContent("/clubs/longbow");
+  const helpText = "An alias is the short name at the end of the club’s web address in your browser.";
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(helpText);
   await user.unhover(help);
   await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
 
   await user.tab();
   expect(help).toHaveFocus();
-  expect(await screen.findByRole("tooltip")).toHaveTextContent("/clubs/longbow");
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(helpText);
   await user.keyboard("{Enter}");
   expect(onSave).not.toHaveBeenCalled();
+
+  await user.type(alias, "longbow");
+  expect(alias).toHaveValue("longbow");
+  await user.click(screen.getByRole("button", { name: "Create club" }));
+  expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ alias: "longbow" }));
 });
 
 test("a signed-in user can follow and unfollow a club through any owned profile", async () => {
@@ -520,8 +528,12 @@ test("the signed-in creator can edit an alias even when an initial club read is 
   );
 
   const alias = await screen.findByDisplayValue("longbow-company");
+  expect(alias).toHaveAttribute("readonly");
+  expect(alias.parentElement).toHaveTextContent("@");
   fireEvent.click(alias);
   expect(alias).not.toHaveAttribute("readonly");
+  expect(alias.parentElement).toHaveTextContent("@");
+  expect(alias).toHaveValue("longbow-company");
 });
 
 test("creator can revoke admin access and sees refreshed management", async () => {

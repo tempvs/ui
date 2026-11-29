@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 
 import { getViewer, type Viewer } from "../auth/viewerApi";
 import AliasHelp from "../component/AliasHelp";
+import AliasInput from "../component/AliasInput";
 import PageLayout from "../component/PageLayout";
 import PlaceSearchAutocomplete from "../component/PlaceSearchAutocomplete";
 import SectionBreadcrumb from "../component/SectionBreadcrumb";
@@ -517,6 +518,7 @@ export default function MapPlaceEditPage({ id }: MapPlaceEditPageProps) {
                     <AliasHelp kind="place" />
                   </div>
                   <Form.Control
+                    as={AliasInput}
                     value={alias}
                     onChange={(event) => setAlias(event.target.value)}
                     placeholder="rome-italy"

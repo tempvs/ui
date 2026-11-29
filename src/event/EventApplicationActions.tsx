@@ -5,6 +5,7 @@ import { Club, getProfileClubs } from "../club/clubApi";
 import ConfirmationModal from "../component/ConfirmationModal";
 import ProfilePicker from "../profile/components/ProfilePicker";
 import { Profile } from "../profile/profileTypes";
+import { formatAlias } from "../util/formatAlias";
 import {
   applyForEvent,
   cancelEventApplication,
@@ -40,7 +41,7 @@ const statusLabels: Record<EventApplication["status"], string> = {
 const profileLabel = (profile: Profile) =>
   [profile.firstName, profile.lastName].filter(Boolean).join(" ") ||
   profile.nickName ||
-  profile.alias ||
+  formatAlias(profile.alias) ||
   "Unnamed profile";
 
 const isActive = (application: EventApplication | null | undefined) =>
