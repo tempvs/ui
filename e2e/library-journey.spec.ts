@@ -212,6 +212,7 @@ test("public Library guide fixture keeps plus hints visible, dismissible, and ac
   await expect(page.getByText("7 of 8 topics learned")).toBeVisible();
   expect(reads).toBe(1);
   expect(progress.dismissedHints).toContain("proposal");
+  await expect(page.getByRole("link", { name: "Pending proposals", exact: true })).toBeVisible();
   await page.emulateMedia({ reducedMotion: "reduce" });
   const progressFill = page.getByRole("progressbar", { name: "Library guide" }).locator("span");
   await expect(progressFill).toHaveCSS("transition-duration", "0s");
