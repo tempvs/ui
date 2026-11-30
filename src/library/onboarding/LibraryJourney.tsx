@@ -322,37 +322,52 @@ export default function LibraryJourney({
   recommendTopic?: boolean;
 }) {
   const journey = useContext(Context);
+  if (!journey?.viewer) return null;
+  const { viewer, ready, failed, hidden, learned } = journey;
+
+  return (
+    <LibraryJourneyContent
+      key={viewer.userId}
+      viewer={viewer}
+      ready={ready}
+      failed={failed}
+      hidden={hidden}
+      learned={learned}
+      recommendTopic={recommendTopic}
+    />
+  );
+}
+
+function LibraryJourneyContent({
+  viewer,
+  ready,
+  failed,
+  hidden,
+  learned,
+  recommendTopic,
+}: Pick<JourneyContext, "ready" | "failed" | "hidden" | "learned"> & {
+  viewer: NonNullable<LibraryViewer>;
+  recommendTopic: boolean;
+}) {
   const [expanded, setExpanded] = useState(false);
   const [initialTopic, setInitialTopic] = useState<LibraryTopic>();
   const [roleNotice, setRoleNotice] = useState("");
   const detailsId = useId();
-  const previousRole = useRef<{ userId: string; topics: LibraryTopic[] } | null>(null);
+  const previousTopics = useRef<LibraryTopic[] | null>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const libraryLanding = useLocation().pathname.replace(/\/+$/, "") === "/library";
-  const steps = useMemo(
-    () => librarySteps(journey?.viewer || null),
-    [journey?.viewer],
-  );
-  const userId = journey?.viewer?.userId;
-  const learned = journey?.learned;
+  const steps = useMemo(() => librarySteps(viewer), [viewer]);
   useEffect(() => {
-    setExpanded(false);
-    setInitialTopic(undefined);
-    setRoleNotice("");
-  }, [userId]);
-  useEffect(() => {
-    if (!userId || !journey?.ready) return;
-    const previous = previousRole.current;
+    if (!ready) return;
+    const previous = previousTopics.current;
     const topics = steps.map((step) => step.id);
-    if (previous?.userId === userId) {
-      const added = topics.filter((topic) => !previous.topics.includes(topic)).length;
+    if (previous) {
+      const added = topics.filter((topic) => !previous.includes(topic)).length;
       if (added) setRoleNotice(`You have ${added} new contributor ${added === 1 ? "topic" : "topics"}. Your previous progress is saved.`);
-      else if (previous.topics.length !== topics.length) setRoleNotice("");
+      else if (previous.length !== topics.length) setRoleNotice("");
     }
-    previousRole.current = { userId, topics };
-  }, [userId, journey?.ready, steps]);
-  if (!journey?.viewer) return null;
-  const { viewer, ready, failed, hidden } = journey;
+    previousTopics.current = topics;
+  }, [ready, steps]);
   const completed = new Set(learned);
   const audience = libraryAudience(viewer);
   const complete = ready && steps.every((step) => completed.has(step.id));

@@ -248,9 +248,12 @@ test("account changes load the new account's progress without carrying learning 
   const layout = (viewer: LibraryViewer) => <MemoryRouter><LibraryJourneyProvider><LibraryJourney /><RefreshViewer viewer={viewer} /></LibraryJourneyProvider></MemoryRouter>;
   const view = render(layout(reader));
   await screen.findByText("0 of 3 topics learned");
+  fireEvent.click(screen.getByRole("button", { name: "Open Library guide" }));
+  expect(screen.getByRole("region", { name: "Library topics" })).toBeInTheDocument();
   act(() => updateLibraryLearning(userId, { learned: ["browse", "source", "workflow"] }));
   view.rerender(layout({ userId: `${userId}-other`, roles: [] }));
   await screen.findByText("0 of 3 topics learned");
+  expect(screen.queryByRole("region", { name: "Library topics" })).not.toBeInTheDocument();
   expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "0");
   expect(progressReads()).toBe(2);
 });
