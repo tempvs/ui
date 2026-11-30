@@ -29,7 +29,7 @@ type LibraryPageProps = {
 export default function LibraryPage({ view = "landing" }: LibraryPageProps) {
   return (
     <LibraryJourneyProvider>
-      <LibraryJourney compact={view !== "landing"} />
+      {view !== "landing" && <LibraryJourney />}
       <LibraryViewContent view={view} />
     </LibraryJourneyProvider>
   );

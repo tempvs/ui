@@ -121,11 +121,13 @@ function StashPage() {
       if (!profile || !group || requestedGroupId === String(group.id)) {
         return;
       }
-      navigate(`/stash/${profile.alias || profile.id}?group=${group.id}`, {
+      const params = new URLSearchParams(searchParams);
+      params.set("group", String(group.id));
+      navigate(`/stash/${profile.alias || profile.id}?${params}`, {
         replace: true,
       });
     },
-    [navigate, profile, requestedGroupId],
+    [navigate, profile, requestedGroupId, searchParams],
   );
 
   if (!loaded) {
@@ -198,7 +200,9 @@ function StashPage() {
             ]}
           />
         ),
-        rightContent: isEditable ? (
+        rightContent: isEditable && searchParams.get("setup") === "item" ? (
+          <Link className="btn btn-outline-dark" to="/">Back to setup</Link>
+        ) : isEditable ? (
           <Link
             className="btn btn-outline-dark"
             to={`/stash/${profile.alias || profile.id}/admin`}

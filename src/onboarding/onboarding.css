@@ -14,17 +14,8 @@
 
 .onboarding-hero {
   margin-top: 1.5rem;
-  padding: clamp(1.25rem, 4vw, 2.5rem);
+  padding: clamp(1rem, 3vw, 1.75rem);
   background: linear-gradient(135deg, #f7f3e9, #f2f7f2);
-}
-
-.onboarding-kicker {
-  margin: 0 0 0.35rem;
-  color: #6c614a;
-  font-size: 0.78rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 .onboarding-hero h1,
@@ -38,26 +29,30 @@
   font-size: clamp(1.7rem, 4vw, 2.45rem);
 }
 
-.onboarding-hero > p:not(.onboarding-kicker) {
+.onboarding-hero > p {
   max-width: 42rem;
-  margin: 0.7rem 0 1.15rem;
+  margin: 0.5rem 0 0.85rem;
   color: #506059;
 }
-.onboarding-hero > .onboarding-hero-intro {
-  max-width: 42rem;
-  margin-right: auto;
-  margin-left: auto;
-  text-align: center;
+.onboarding-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.85rem;
 }
-.onboarding-how-it-works {
-  max-width: 62rem;
-  margin: 0.9rem auto 1.15rem !important;
-  padding: 0.85rem 1rem 0;
-  border-top: 1px solid rgba(87, 102, 98, 0.18);
-  color: #46554e !important;
-  font-size: 0.9rem;
-  line-height: 1.5;
+.onboarding-hero-actions > .btn-link { padding-inline: 0; }
+
+.onboarding-steps.onboarding-checklist { gap: 0; }
+.onboarding-checklist .onboarding-step {
+  grid-template-columns: 1.2rem minmax(0, 1fr) auto;
+  gap: 0.35rem 0.65rem;
+  padding: 0.65rem 0.85rem;
+  box-shadow: none;
 }
+.onboarding-checklist .onboarding-step + .onboarding-step { border-top: 0; }
+.onboarding-checklist .onboarding-step p { margin-top: 0.15rem; }
+.onboarding-step-marker { color: #2e6846; font-weight: 700; line-height: 1; }
 
 .onboarding-partial-status { margin: 0.75rem 0 0; color: #65562f; font-size: 0.84rem; }
 
@@ -66,7 +61,6 @@
 .onboarding-explore h2 { margin: 0; font-size: 1.05rem; }
 .onboarding-explore p { margin: 0.3rem 0 0; color: #5b6862; font-size: 0.9rem; }
 .onboarding-explore-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }
-.onboarding-wall-action { margin-top: 0.85rem; }
 .onboarding-resume { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.65rem 0.85rem; color: #46554e; font-size: 0.9rem; }
 .onboarding-resume > .btn { flex: 0 0 auto; }
 .onboarding-ready { padding: 0.8rem 0.9rem; border-left: 0.3rem solid #486e5a; background: #f2f8f3; color: #2d4c3a; }
@@ -79,8 +73,12 @@
 .onboarding-wall-suggestions { display: block; margin-top: 1rem; text-align: left; }
 .onboarding-wall-suggestions .onboarding-explore-actions { justify-content: flex-start; margin-top: 0.65rem; }
 
+@media (max-width: 767.98px) {
+  .onboarding-checklist .onboarding-step { grid-template-columns: 1.2rem minmax(0, 1fr); }
+}
 @media (max-width: 575.98px) {
   .onboarding-home { padding-left: 0.75rem !important; padding-right: 0.75rem !important; }
+  .onboarding-hero { margin-top: 0.75rem; }
   .onboarding-explore { align-items: flex-start; flex-direction: column; }
   .onboarding-next-suggestions { align-items: flex-start; flex-direction: column; margin-left: 0.75rem !important; margin-right: 0.75rem !important; }
   .onboarding-explore-actions { justify-content: flex-start; }

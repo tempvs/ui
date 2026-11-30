@@ -6,7 +6,7 @@ import { MessageFormatter } from "../profileTypes";
 type CreateProfileFormProps = {
   firstName?: string;
   lastName?: string;
-  isErrorMessage?: boolean;
+  error?: string | null;
   t: MessageFormatter;
   onChange?: React.ChangeEventHandler<HTMLInputElement>;
   onSubmit?: React.FormEventHandler<HTMLFormElement>;
@@ -15,7 +15,7 @@ type CreateProfileFormProps = {
 export default function CreateProfileForm({
   firstName,
   lastName,
-  isErrorMessage,
+  error,
   t,
   onChange,
   onSubmit,
@@ -34,7 +34,7 @@ export default function CreateProfileForm({
             <p className="profile-create-copy">
               {t(
                 "profile.create.subtitle",
-                "Your user profile does not exist yet. Complete the required fields to continue.",
+                "Set up your member profile to continue.",
               )}
             </p>
           </div>
@@ -78,12 +78,9 @@ export default function CreateProfileForm({
                   />
                 </Form.Group>
               </div>
-              {isErrorMessage && (
-                <div className="tempvs-plain-message profile-entry-message profile-entry-message-error">
-                  {t(
-                    "profile.create.failed",
-                    "Unable to create profile right now.",
-                  )}
+              {error && (
+                <div className="tempvs-plain-message profile-entry-message profile-entry-message-error" role="alert">
+                  {error}
                 </div>
               )}
               <div className="profile-entry-actions">

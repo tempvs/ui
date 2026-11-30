@@ -109,6 +109,7 @@ export type ProfilePageState = PersistedProfile & {
   avatarImageStatuses: Record<string, SaveStatus>;
   loaded: boolean;
   notFound: boolean;
+  loadError: boolean;
   createMode: boolean;
   currentUserId: string | null;
   oauthProfile: OauthProfile | null;

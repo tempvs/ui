@@ -115,6 +115,8 @@ function StashItemPage() {
   const { id, itemId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const guidedSourceSetup = new URLSearchParams(location.search).get("setup") === "source";
+  const startedSourceSetup = useRef<string | null>(null);
   const navigationImages = useMemo(
     () =>
       (location.state as ItemNavigationState | null)?.initialItemImages ||
@@ -140,6 +142,8 @@ function StashItemPage() {
   const [sourceImages, setSourceImages] = useState<IdRecord<EntityImage>>({});
   const [currentUserId, setCurrentUserId] = useState<Id | null>(null);
   const [sourceLinkModalVisible, setSourceLinkModalVisible] = useState(false);
+  const [linkingSource, setLinkingSource] = useState(false);
+  const [sourceLinkError, setSourceLinkError] = useState("");
   const [sourceSearch, setSourceSearch] = useState<SourceSearchState>({});
   const [sourceFilter, setSourceFilter] = useState("");
   const [sourceTypeFilter, setSourceTypeFilter] = useState("");
@@ -176,6 +180,14 @@ function StashItemPage() {
     profile?.type === "CLUB" &&
     currentUserId != null &&
     currentUserId === profile?.userId;
+
+  useEffect(() => {
+    if (!guidedSourceSetup || !loaded || !isEditable || !itemId ||
+        String(item?.id ?? "") !== itemId || startedSourceSetup.current === itemId) return;
+
+    startedSourceSetup.current = itemId;
+    setSourceLinkModalVisible(true);
+  }, [guidedSourceSetup, isEditable, item?.id, itemId, loaded]);
   const availableSourceResults = (sourceSearch.results || []).filter(
     (sourceResult) => !(item?.sources || []).includes(sourceResult.id),
   );
@@ -244,6 +256,7 @@ function StashItemPage() {
           fetchProfileById(id, {
             onSuccess: (value) => resolve(value || null),
             onMissing: () => resolve(null),
+            onError: () => resolve(null),
           });
         });
 
@@ -599,10 +612,18 @@ function StashItemPage() {
   }
 
   async function handleLinkSource(sourceId: string) {
-    if (!item) {
+    if (!item || linkingSource) return;
+    setLinkingSource(true);
+    setSourceLinkError("");
+    let linkedItem: StashItem;
+    try {
+      linkedItem = await linkStashItemSource(item.id, sourceId);
+    } catch {
+      setSourceLinkError(t("profile.stash.linkFailed", "We couldn’t link this source. Try again."));
       return;
+    } finally {
+      setLinkingSource(false);
     }
-    const linkedItem = await linkStashItemSource(item.id, sourceId);
     const linkedSource = (sourceSearch.results || []).find(
       (source) => source.id === sourceId,
     );
@@ -625,18 +646,14 @@ function StashItemPage() {
           ? previousState
           : [...previousState, linkedSource],
       );
-      const images = await getStashEntityImages("source", [sourceId]);
-      setSourceImages((previousState) => ({
-        ...previousState,
-        ...buildFirstImageMap(images),
-      }));
     }
     closeSourceLinkModal();
-    await refreshItemData();
+    await refreshItemData().catch(() => undefined);
   }
 
   function closeSourceLinkModal() {
     setSourceLinkModalVisible(false);
+    setSourceLinkError("");
     setSourceSearch({});
     setSourceTypeFilter("");
     setSourceDiscoveryPlaceFilter(null);
@@ -781,7 +798,9 @@ function StashItemPage() {
         ),
         backgroundColor: "#f8f4ea",
         borderColor: "#d8c7a1",
-        rightContent: isEditable ? (
+        rightContent: isEditable && guidedSourceSetup ? (
+          <Link className="btn btn-outline-dark" to="/">Back to setup</Link>
+        ) : isEditable ? (
           <Link
             className="btn btn-outline-dark"
             to={`/stash/${profile.alias || profile.id}/items/${item.id}/admin`}
@@ -1017,11 +1036,12 @@ function StashItemPage() {
 
       <Modal
         show={sourceLinkModalVisible}
-        onHide={closeSourceLinkModal}
+        onHide={linkingSource ? undefined : closeSourceLinkModal}
+        aria-labelledby="stash-link-sources-title"
         centered
       >
-        <Modal.Header closeButton>
-          <Modal.Title>
+        <Modal.Header closeButton={!linkingSource}>
+          <Modal.Title id="stash-link-sources-title">
             {t(
               "profile.stash.sourceLinkModalTitle",
               "Link existing sources from the library",
@@ -1086,6 +1106,7 @@ function StashItemPage() {
           {sourceSearch.error && (
             <div className="small text-danger mb-2">{sourceSearch.error}</div>
           )}
+          {sourceLinkError && <p className="small text-danger mb-2" role="alert">{sourceLinkError}</p>}
           {sourceSearch.loading && <Spinner size="sm" />}
           {availableSourceResults.length > 0 && (
             <div className="d-grid gap-2">
@@ -1105,7 +1126,7 @@ function StashItemPage() {
                   <button
                     type="button"
                     className="stash-inline-icon-button"
-                    disabled={(item.sources || []).includes(source.id)}
+                    disabled={linkingSource || (item.sources || []).includes(source.id)}
                     title={t("profile.stash.link", "Link")}
                     aria-label={`${t("profile.stash.link", "Link")} ${source.name || ""}`.trim()}
                     onClick={() => {

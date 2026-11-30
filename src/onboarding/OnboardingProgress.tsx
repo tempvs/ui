@@ -19,6 +19,7 @@ export default function OnboardingProgress({
   countLabel,
   status = "ready",
   compact = false,
+  showPercentage = true,
 }: {
   completed: number;
   total: number;
@@ -26,10 +27,12 @@ export default function OnboardingProgress({
   countLabel: string;
   status?: "ready" | "loading" | "unavailable";
   compact?: boolean;
+  showPercentage?: boolean;
 }) {
   const progress = status === "ready" ? onboardingProgress(completed, total) : null;
+  const count = progress ? `${progress.completed} of ${progress.total} ${countLabel}` : "";
   const text = progress
-    ? `${progress.percentage}% complete · ${progress.completed} of ${progress.total} ${countLabel}`
+    ? showPercentage ? `${progress.percentage}% complete · ${count}` : count
     : "";
   const previous = useRef({ label, text });
   const [announcement, setAnnouncement] = useState("");
@@ -43,9 +46,8 @@ export default function OnboardingProgress({
       {progress ? (
         <>
           <div className="onboarding-progress-copy">
-            <strong>{progress.percentage}% complete</strong>
-            <span aria-hidden="true"> · </span>
-            <span>{progress.completed} of {progress.total} {countLabel}</span>
+            {showPercentage && <><strong>{progress.percentage}% complete</strong><span aria-hidden="true"> · </span></>}
+            <span>{count}</span>
           </div>
           <div className="onboarding-progress-track" role="progressbar" aria-label={label}
             aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percentage}

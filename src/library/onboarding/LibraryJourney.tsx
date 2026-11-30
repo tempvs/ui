@@ -44,19 +44,24 @@ export function libraryAudience(viewer: LibraryViewer): LibraryAudience {
   if (roles.has("LIBRARY_ARCHIVARIUS")) return "archivarius";
   return canEditSource(viewer) ? "contributor" : "reader";
 }
+
+export const libraryPeriodsPath = "/library#library-periods";
+
 export function librarySteps(viewer: LibraryViewer): Step[] {
   const steps: Step[] = [
     {
       id: "browse",
-      title: "Find a source",
-      copy: "Choose a historical period, then search by name or filter by type, dates, and place.",
-      to: "/library",
+      title: "Browse a period",
+      copy: "Choose a historical period to see its sources. Narrow the catalogue by name, type, date, or place.",
+      to: libraryPeriodsPath,
       action: "Browse periods",
     },
     {
       id: "source",
-      title: "Read and use a source",
-      copy: "Open a source to see its description, dating, locations, and images. To support your equipment, link a Library source from the item's editor.",
+      title: "Open a source",
+      copy: "Open a source to see its description, dates, locations, and images. To use it as evidence for your kit, choose Add source on an item in Owned items.",
+      to: libraryPeriodsPath,
+      action: "Find a source to open",
     },
     {
       id: "workflow",
@@ -70,6 +75,8 @@ export function librarySteps(viewer: LibraryViewer): Step[] {
         id: "proposal",
         title: "Propose or amend a source",
         copy: "Use + in a period to propose a new source, or Edit source on an existing one. To revise a proposal, select it in the queue and choose Edit proposal.",
+        to: libraryPeriodsPath,
+        action: "Choose a period",
       },
       {
         id: "status",
@@ -89,11 +96,15 @@ export function librarySteps(viewer: LibraryViewer): Step[] {
         id: "tasks",
         title: "Discuss and resolve action items",
         copy: "Use comments to discuss changes and Action items for concrete tasks. Blocking tasks prevent approval and publication. The author amends the proposal and replies; the task creator verifies the fix and resolves it.",
+        to: "/library/proposals",
+        action: "Open the proposal queue",
       },
       {
         id: "publish",
         title: "Publish after approval",
         copy: "On your approved proposal, use Publish to update the public source. Approval alone does not publish. A changed source or a new blocking task may require another review.",
+        to: "/library/proposals",
+        action: "Open the proposal queue",
       },
     );
   if (canAccessLibraryAdministration(viewer))
@@ -305,17 +316,18 @@ export function LibraryHint({
 }
 
 export default function LibraryJourney({
-  compact = false,
+  recommendTopic = false,
 }: {
-  compact?: boolean;
+  recommendTopic?: boolean;
 }) {
   const journey = useContext(Context);
   const [expanded, setExpanded] = useState(false);
   const [roleNotice, setRoleNotice] = useState("");
+  const detailsId = useId();
   const previousRole = useRef<{ userId: string; topics: LibraryTopic[] } | null>(null);
   const guide = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
-  const focusAfterLearning = useRef<LibraryTopic | "toggle" | null>(null);
+  const focusTopic = useRef<LibraryTopic | "toggle" | null>(null);
   const libraryLanding = useLocation().pathname.replace(/\/+$/, "") === "/library";
   const steps = useMemo(
     () => librarySteps(journey?.viewer || null),
@@ -339,23 +351,30 @@ export default function LibraryJourney({
     previousRole.current = { userId, topics };
   }, [userId, journey?.ready, steps]);
   useEffect(() => {
-    const topic = focusAfterLearning.current;
+    const topic = focusTopic.current;
     if (!topic) return;
-    focusAfterLearning.current = null;
+    focusTopic.current = null;
     const next = topic === "toggle" ? null : guide.current?.querySelector<HTMLButtonElement>(`[data-topic="${topic}"] button`);
     (next || toggle.current)?.focus();
-  }, [learned]);
+  }, [expanded, learned]);
   if (!journey?.viewer) return null;
   const { viewer, ready, failed, hidden } = journey;
   const completed = new Set(learned);
   const audience = libraryAudience(viewer);
   const complete = ready && steps.every((step) => completed.has(step.id));
   const completeCount = steps.filter((step) => completed.has(step.id)).length;
-  const shown = expanded || (!compact && ready && !hidden && !complete);
-  const changeVisibility = (hide: boolean) => {
-    updateLibraryLearning(viewer.userId, { audience, hidden: hide });
-    setExpanded(!hide);
-  };
+  const recommended = recommendTopic && ready && !hidden && !expanded
+    ? steps.find((step) => !completed.has(step.id))
+    : undefined;
+  const actionLink = (step: Step) => step.to && (
+    <Link
+      className="btn btn-outline-dark btn-sm"
+      to={step.to}
+      onClick={step.to === libraryPeriodsPath && libraryLanding ? () => setExpanded(false) : undefined}
+    >
+      {step.action}
+    </Link>
+  );
   const renderSteps = (isLearned: boolean) => (
     <ol className="onboarding-steps library-journey-steps" aria-label={isLearned ? "Learned Library topics" : "Library topics to learn"}>
       {steps.map((step, index) => ({ step, number: index + 1 }))
@@ -370,14 +389,13 @@ export default function LibraryJourney({
               </div>
               {isLearned ? <span className="onboarding-complete">Learned</span> : (
                 <div className="onboarding-step-actions">
-                  {step.to && !(step.id === "browse" && libraryLanding) && (
-                    <Link className="btn btn-outline-dark btn-sm" to={step.to}>{step.action}</Link>
-                  )}
+                  {actionLink(step)}
                   <button type="button" className="btn btn-link btn-sm" onClick={() => {
                     const next = steps.slice(number).find((candidate) => !completed.has(candidate.id))
                       || steps.find((candidate) => candidate.id !== step.id && !completed.has(candidate.id));
-                    focusAfterLearning.current = next?.id || "toggle";
+                    focusTopic.current = next?.id || "toggle";
                     updateLibraryLearning(viewer.userId, { learned: [step.id] });
+                    if (!next) setExpanded(false);
                   }}>
                     {step.id === "workflow" || step.id === "overrides" ? "Got it" : "I already know this"}
                   </button>
@@ -389,7 +407,7 @@ export default function LibraryJourney({
     </ol>
   );
   return (
-    <aside ref={guide} className="library-journey mx-4 mx-xl-5" aria-label="Library guide">
+    <aside ref={guide} className={`library-journey${recommendTopic ? " library-journey--landing" : " mx-4 mx-xl-5"}`} aria-label="Library guide">
       <div className="library-journey-heading">
         <div>
           <strong>Library guide</strong>
@@ -401,21 +419,42 @@ export default function LibraryJourney({
           ref={toggle}
           type="button"
           className="btn btn-link btn-sm"
-          onClick={() => changeVisibility(shown)}
+          aria-expanded={expanded}
+          aria-controls={detailsId}
+          onClick={() => setExpanded(!expanded)}
         >
-          {shown ? "Hide guide and hints" : "Open Library guide"}
+          {expanded ? "Close Library guide" : "Open Library guide"}
         </button>
       </div>
-      <OnboardingProgress completed={completeCount} total={steps.length} label="Library guide" countLabel="topics learned" compact={!shown} status={ready ? "ready" : failed ? "unavailable" : "loading"} />
+      <OnboardingProgress completed={completeCount} total={steps.length} label="Library guide" countLabel="topics learned" compact={!expanded} showPercentage={false} status={ready ? "ready" : failed ? "unavailable" : "loading"} />
+      {failed && <button className="btn btn-link btn-sm px-0" type="button" onClick={() => void loadLibraryLearning(viewer.userId)}>Retry progress</button>}
       {roleNotice && <p className="library-journey-notice" role="status">{roleNotice}</p>}
-      {complete && !shown && <p className="library-journey-notice">Library guide complete. Reopen it whenever you need a reference.</p>}
-      {shown && (
-        <>
+      {complete && !expanded && <p className="library-journey-notice">Library guide complete.</p>}
+      {recommended && (
+        <div className="library-journey-next">
+          <span>Next topic <strong>{recommended.title}</strong></span>
+          {recommended.id !== "browse" && (recommended.to ? actionLink(recommended) : (
+            <button className="btn btn-outline-dark btn-sm" type="button" onClick={() => {
+              focusTopic.current = recommended.id;
+              setExpanded(true);
+            }}>Read topic</button>
+          ))}
+        </div>
+      )}
+      <div id={detailsId} hidden={!expanded}>
+        {expanded && <>
           <p className="library-journey-intro">
             {audience === "reader"
               ? "Explore public historical evidence. Request Scribe access on the Library page when you are ready to contribute."
               : "Propose → discuss and resolve tasks → independent approval → author publishes. Learn at your own pace; there is no need to create practice content."}
           </p>
+          <button
+            type="button"
+            className="btn btn-outline-secondary btn-sm"
+            onClick={() => updateLibraryLearning(viewer.userId, { audience, hidden: !hidden })}
+          >
+            {hidden ? "Show hints" : "Hide hints"}
+          </button>
           {renderSteps(false)}
           {completeCount > 0 && (
             <details className="library-learned-topics mt-3">
@@ -426,8 +465,8 @@ export default function LibraryJourney({
               {renderSteps(true)}
             </details>
           )}
-        </>
-      )}
+        </>}
+      </div>
     </aside>
   );
 }

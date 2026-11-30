@@ -44,11 +44,11 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 const progressReads = () => (fetch as jest.Mock).mock.calls.filter(([, options]) => !options?.method || options.method === "GET").length;
-function mount(path = "/", compact = false) {
+function mount(path = "/", recommendTopic = false) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <LibraryJourneyProvider>
-        <LibraryJourney compact={compact} />
+        <LibraryJourney recommendTopic={recommendTopic} />
         <LibraryHint topic="proposal" priority={5} message="Create a proposal">
           <button>+</button>
         </LibraryHint>
@@ -125,18 +125,24 @@ test("server completion suppresses tooltips before any hint can flash", async ()
 test("hiding the guide suppresses every hint; help can be reopened", async () => {
   mount();
   await screen.findByText("Create a proposal");
-  fireEvent.click(screen.getByRole("button", { name: "Hide guide and hints" }));
+  fireEvent.click(screen.getByRole("button", { name: "Open Library guide" }));
+  fireEvent.click(screen.getByRole("button", { name: "Hide hints" }));
+  fireEvent.click(screen.getByRole("button", { name: "Close Library guide" }));
   expect(screen.queryByText("Create a proposal")).not.toBeInTheDocument();
   expect(
     screen.queryByRole("heading", { name: "Review independently" }),
   ).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Open Library guide" }));
   await screen.findByRole("heading", { name: "Review independently" });
+  expect(screen.queryByText("Create a proposal")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Show hints" }));
+  await screen.findByText("Create a proposal");
 });
 
 test("experienced members can mark a topic known without performing an action", async () => {
   mount();
   await screen.findByText("Create a proposal");
+  fireEvent.click(screen.getByRole("button", { name: "Open Library guide" }));
   const proposalStep = screen
     .getByRole("heading", { name: "Propose or amend a source" })
     .closest("section")!;
@@ -176,6 +182,7 @@ test("promotion introduces new role steps without erasing reader progress", asyn
     }),
   );
   view.rerender(layout({ userId, roles: ["LIBRARY_SCRIBE"] }));
+  fireEvent.click(screen.getByRole("button", { name: "Open Library guide" }));
   await screen.findByRole("heading", { name: "Propose or amend a source" });
   expect(screen.getByText("3 of 8 topics learned")).toBeInTheDocument();
   expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "38");
@@ -198,21 +205,21 @@ test.each([
 
 test("compact guides keep their percentage without expanding and known rows retain their numbers", async () => {
   (fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ learned: ["browse", "workflow"] }) });
-  mount("/library/period/ancient", true);
+  mount("/library/period/ancient");
   await screen.findByText("2 of 8 topics learned");
-  expect(screen.queryByRole("heading", { name: "Read and use a source" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Open a source" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Open Library guide" }));
   const remaining = screen.getByRole("list", { name: "Library topics to learn" });
   expect(within(remaining).getAllByRole("listitem").map((row) => row.getAttribute("value"))).toEqual(["2", "4", "5", "6", "7", "8"]);
-  fireEvent.click(screen.getByRole("button", { name: "Hide guide and hints" }));
+  fireEvent.click(screen.getByRole("button", { name: "Close Library guide" }));
   expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "25");
 });
 
 test("an unlearned browse topic still links back from other Library pages", async () => {
-  mount("/library/period/ancient", true);
+  mount("/library/period/ancient");
   await screen.findByText("0 of 8 topics learned");
   fireEvent.click(screen.getByRole("button", { name: "Open Library guide" }));
-  expect(screen.getByRole("link", { name: "Browse periods" })).toHaveAttribute("href", "/library");
+  expect(screen.getByRole("link", { name: "Browse periods" })).toHaveAttribute("href", "/library#library-periods");
 });
 
 test("downgrading and regaining a role retains learned topics without another progress read", async () => {
@@ -245,17 +252,20 @@ test("account changes load the new account's progress without carrying learning 
   expect(progressReads()).toBe(2);
 });
 
-test.each(["/library", "/library/"])("the browse action is hidden only on the landing page %s", async (path) => {
-  mount(path);
-  await screen.findByRole("heading", { name: "Find a source" });
-  expect(screen.queryByRole("link", { name: "Browse periods" })).not.toBeInTheDocument();
+test("the landing recommends one topic and keeps the full guide closed", async () => {
+  mount("/library", true);
+  await screen.findByText("Browse a period");
+  expect(screen.queryByRole("list", { name: "Library topics to learn" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Open Library guide" }));
+  expect(screen.getByRole("link", { name: "Browse periods" })).toHaveAttribute("href", "/library#library-periods");
+  expect(screen.getByRole("link", { name: "Choose a period" })).toHaveAttribute("href", "/library#library-periods");
 });
 
 test("complete guides stay quiet and can be reopened for reference", async () => {
   const learned = librarySteps({ userId, roles: ["LIBRARY_SCRIBE"] }).map((step) => step.id);
   (fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ learned }) });
   mount();
-  await screen.findByText("100% complete");
+  await screen.findByText("8 of 8 topics learned");
   expect(screen.getByText(/Library guide complete/)).toBeInTheDocument();
   expect(screen.queryByText("Create a proposal")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Open Library guide" }));

@@ -12,6 +12,7 @@ import { useIntl } from "react-intl";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import DefaultHourglassImage from "../component/DefaultHourglassImage";
+import { showAppNotice } from "../component/AppNotice";
 import ConfirmationModal from "../component/ConfirmationModal";
 import DismissibleCoachmark from "../component/DismissibleCoachmark";
 import EditableDescriptionField from "../component/EditableDescriptionField";
@@ -369,6 +370,9 @@ export default function StashOverview({
   const intl = useIntl();
   const navigate = useNavigate();
   const location = useLocation();
+  const guidedItemSetup = !embedded && new URLSearchParams(location.search).get("setup") === "item";
+  const startedItemSetup = useRef<Id | null>(null);
+  const nextItemGroup = useRef<StashGroup | null>(null);
   const [stash, setStash] = useState<Stash | null>(null);
   const [loading, setLoading] = useState(false);
   const [activeGroupId, setActiveGroupId] = useState<Id | null>(null);
@@ -544,6 +548,15 @@ export default function StashOverview({
     groups.find((group) => idsEqual(group.id, activeGroupId)) ||
     groups[0] ||
     null;
+  useEffect(() => {
+    if (!guidedItemSetup || !isEditable || !profileId || !stash || loading ||
+        idsEqual(startedItemSetup.current, profileId)) return;
+
+    startedItemSetup.current = profileId;
+    if (activeGroup) setItemCreateTarget(activeGroup);
+    else setGroupCreateVisible(true);
+  }, [activeGroup, guidedItemSetup, isEditable, loading, profileId, stash]);
+
   useEffect(() => {
     setGroupNameDraft(activeGroup?.name || "");
     setGroupNameStatus(null);
@@ -1094,17 +1107,21 @@ export default function StashOverview({
       const createdGroup = await createStashGroup(profileId, groupForm);
       let createdImage: EntityImage | null = null;
       if (groupCreateImages[0]) {
-        const uploadedImage = await uploadStashGroupImage(
-          createdGroup.id,
-          await prepareImageFile(groupCreateImages[0]),
-        );
-        createdImage = {
-          ...uploadedImage,
-          entityId: createdGroup.id,
-          belongsTo: "item-group",
-          resourceId: createdGroup.id,
-          resourceType: "item-group",
-        };
+        try {
+          const uploadedImage = await uploadStashGroupImage(
+            createdGroup.id,
+            await prepareImageFile(groupCreateImages[0]),
+          );
+          createdImage = {
+            ...uploadedImage,
+            entityId: createdGroup.id,
+            belongsTo: "item-group",
+            resourceId: createdGroup.id,
+            resourceType: "item-group",
+          };
+        } catch {
+          showAppNotice({ message: t("profile.stash.collectionPhotoFailed", "Collection created. Upload its photo again from Owned items.") });
+        }
       }
       // The creation response and image-upload response are sufficient to
       // render the new collection immediately. Avoid a second stash load so
@@ -1130,6 +1147,7 @@ export default function StashOverview({
       }
       setGroupForm(emptyGroupForm);
       setGroupCreateImages([]);
+      if (guidedItemSetup) nextItemGroup.current = createdGroup;
       setGroupCreateVisible(false);
       setActiveGroupId(createdGroup.id);
       setActiveGroupOverrideId(createdGroup.id);
@@ -1158,14 +1176,15 @@ export default function StashOverview({
       });
       let initialItemImages: EntityImage[] = [];
       if (itemCreateImages.length) {
-        const preparedImages = await Promise.all(
-          itemCreateImages.map((image) => prepareImageFile(image)),
-        );
-        const uploadedImages = await Promise.all(
-          preparedImages.map((image) =>
-            uploadStashItemImage(createdItem.id, image),
+        const uploads = await Promise.allSettled(
+          itemCreateImages.map(async (image) =>
+            uploadStashItemImage(createdItem.id, await prepareImageFile(image)),
           ),
         );
+        const uploadedImages = uploads.flatMap((upload) => upload.status === "fulfilled" ? [upload.value] : []);
+        if (uploadedImages.length < uploads.length) {
+          showAppNotice({ message: t("profile.stash.itemPhotosFailed", "Item added. You can retry the missing photo uploads from the item page.") });
+        }
         initialItemImages = uploadedImages.map((image) => ({
           ...image,
           entityId: createdItem.id,
@@ -2109,6 +2128,10 @@ export default function StashOverview({
 
       <Modal
         show={groupCreateVisible}
+        onExited={() => {
+          if (nextItemGroup.current) setItemCreateTarget(nextItemGroup.current);
+          nextItemGroup.current = null;
+        }}
         onHide={() => {
           if (!groupCreateSubmitting) {
             setGroupCreateImages([]);
@@ -2124,7 +2147,8 @@ export default function StashOverview({
         </Modal.Header>
         <Form onSubmit={handleCreateGroup}>
           <Modal.Body>
-            <Form.Group className="mb-3">
+            {guidedItemSetup && <p>Give your first collection a name, then add an item to it.</p>}
+            <Form.Group className="mb-3" controlId="stash-new-collection-name">
               <Form.Label>
                 {t("profile.stash.groupName", "Collection name")}
               </Form.Label>
@@ -2197,7 +2221,7 @@ export default function StashOverview({
         </Modal.Header>
         <Form onSubmit={handleCreateItem}>
           <Modal.Body>
-            <Form.Group className="mb-3">
+            <Form.Group className="mb-3" controlId="stash-new-item-name">
               <Form.Label>
                 {t("profile.stash.itemName", "Item name")}
               </Form.Label>

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button, Form } from "react-bootstrap";
 import { FaGoogle, FaHourglassHalf } from "react-icons/fa";
+import { safeReturnPath } from "./returnPath";
 
 const GoogleIcon = FaGoogle as React.ComponentType;
 const PendingIcon = FaHourglassHalf as React.ComponentType<{ className?: string; "aria-label"?: string }>;
@@ -8,16 +9,11 @@ const PendingIcon = FaHourglassHalf as React.ComponentType<{ className?: string;
 type AuthResponse = { error?: string };
 type AuthAction = "register" | "login";
 
-function safeReturnPath(value: string | null): string | null {
-  if (!value || !value.startsWith("/") || value.startsWith("//")) return null;
-  return value;
-}
-
 export function currentReturnTo(): string {
   const requested = safeReturnPath(new URLSearchParams(window.location.search).get("returnTo"));
   if (requested) return requested;
   const value = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-  return value.startsWith("/") && !value.startsWith("//") ? value : "/";
+  return safeReturnPath(value) || "/";
 }
 
 async function postAuth(path: string, body: Record<string, string>): Promise<AuthResponse> {
@@ -58,7 +54,7 @@ export default function AuthPanel() {
     setError(null);
     try {
       if (action === "register") {
-        await postAuth("/auth/register", { email, password });
+        await postAuth("/auth/register", { email, password, returnTo });
         setRegistrationRequested(true);
         return;
       }
@@ -74,7 +70,7 @@ export default function AuthPanel() {
 
   if (registrationRequested) {
     return <div className="auth-message auth-message-success" role="status">
-      Check your inbox for a Tempvs email. Open the confirmation link to activate your account, then sign in to create your profile.
+      Check your inbox for a Tempvs email. Open the confirmation link to verify your email and continue to profile setup.
     </div>;
   }
 

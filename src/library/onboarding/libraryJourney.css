@@ -15,6 +15,24 @@
   gap: 0.75rem;
   flex-wrap: wrap;
 }
+.library-journey.library-journey--landing { margin: 0; }
+.library-journey-next {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  margin-top: 0.6rem;
+  font-size: 0.88rem;
+}
+.library-journey-next strong { margin-inline-start: 0.25rem; }
+.library-catalogue-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+#library-periods { scroll-margin-top: 1rem; }
 .library-journey-intro {
   max-width: 65rem;
   margin: 0.5rem 0 1rem;
@@ -26,7 +44,8 @@
 .library-journey-step { border-radius: 0.5rem; }
 .library-learned-topics summary { cursor: pointer; color: #33453d; }
 @media (max-width: 575.98px) {
-  .library-journey { margin-left: 0.75rem !important; margin-right: 0.75rem !important; padding: 0.75rem; }
+  .library-journey:not(.library-journey--landing) { margin-inline: 0.75rem !important; }
+  .library-journey { padding: 0.75rem; }
 }
 .library-hint-block {
   display: block;

@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button } from "react-bootstrap";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { getFollowedClubs, getProfileClubs } from "../club/clubApi";
 import { getFollowedEvents, getParticipatingEvents } from "../event/eventApi";
@@ -13,7 +13,7 @@ import {
   getUserProfileByUserId,
   setOnboardingDismissed,
 } from "../profile/profileApi";
-import { getGroupItemsByIds, getProfileStash } from "../profile/stashApi";
+import { getGroupItemsByIds, getGroupItemsPage, getProfileStash } from "../profile/stashApi";
 import type { Profile } from "../profile/profileTypes";
 import Spinner from "../component/Spinner";
 import WallPage from "../wall/WallPage";
@@ -39,6 +39,25 @@ const emptyStatus: OnboardingStatus = {
 
 function hiddenKey(userId: string) {
   return `tempvs:onboarding:wall:${userId}`;
+}
+
+const wallPreferenceWrites = new Map<string, Promise<void>>();
+
+function readWallPreference(userId: string) {
+  try {
+    const value = window.localStorage.getItem(hiddenKey(userId));
+    return { hidden: value === "true" || value === "pending:true", pending: value?.startsWith("pending:") };
+  } catch {
+    return { hidden: false, pending: false };
+  }
+}
+
+function storeWallPreference(userId: string, value: string) {
+  try {
+    window.localStorage.setItem(hiddenKey(userId), value);
+  } catch {
+    // Account preferences still work with browser storage disabled.
+  }
 }
 
 async function loadStatus(userId: string): Promise<OnboardingStatus> {
@@ -81,7 +100,8 @@ type Step = {
   title: string;
   description: string;
   action: string;
-  to: string;
+  to?: string;
+  prerequisite?: string;
   complete: boolean;
 };
 
@@ -116,102 +136,153 @@ function NextSuggestions({ persona }: { persona: Profile | null }) {
   );
 }
 
-function firstPersona(profiles: Profile[]) {
-  return profiles.find((profile) => profile.type === "CLUB") || null;
+async function findItemToSource(profiles: Profile[]) {
+  let incomplete = false;
+  for (const profile of profiles) {
+    try {
+      const stash = await getProfileStash(profile.id);
+      for (const group of stash.groups || []) {
+        try {
+          let nextToken: string | undefined;
+          do {
+            const page = await getGroupItemsPage(group.id, nextToken);
+            const item = page.content.find((candidate) => !candidate.sources?.length);
+            if (item) return { profile, item };
+            nextToken = page.nextToken;
+          } while (nextToken);
+        } catch {
+          incomplete = true;
+        }
+      }
+    } catch {
+      incomplete = true;
+    }
+  }
+  if (incomplete) throw new Error("Unable to check owned items");
+  return null;
 }
 
 export default function OnboardingHome({ userId }: { userId: string }) {
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const requestedResume = searchParams.get("setup") === "1";
   const [status, setStatus] = useState<OnboardingStatus>(emptyStatus);
   const [personas, setPersonas] = useState<Profile[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [showWall, setShowWall] = useState(
-    () => !requestedResume && window.localStorage.getItem(hiddenKey(userId)) === "true",
-  );
+  const [savedVisibility] = useState(() => readWallPreference(userId));
+  const [showWall, setShowWall] = useState(!requestedResume && savedVisibility.hidden);
   const [celebrated, setCelebrated] = useState(false);
   const [showCelebration, setShowCelebration] = useState(false);
+  const [findingItem, setFindingItem] = useState(false);
+  const [evidenceError, setEvidenceError] = useState("");
+  const visibilityChoice = useRef<boolean | null>(
+    requestedResume ? false : savedVisibility.pending ? savedVisibility.hidden : null,
+  );
+  const statusRequest = useRef(0);
+  const itemRequest = useRef(0);
 
-  const refresh = async () => {
+  useEffect(() => () => {
+    statusRequest.current += 1;
+    itemRequest.current += 1;
+  }, []);
+
+  const refresh = useCallback(async () => {
+    const request = ++statusRequest.current;
     setLoading(true);
     setError("");
     try {
       const [nextStatus, nextProfiles, preferences] = await Promise.all([
         getOnboardingStatus().catch(() => loadStatus(userId)),
         getClubProfiles(userId),
-        getOnboardingPreferences(),
+        getOnboardingPreferences().catch(() => null),
       ]);
+      if (request !== statusRequest.current) return;
       setStatus(nextStatus);
       setPersonas(nextProfiles.filter((profile) => profile.type === "CLUB"));
       window.dispatchEvent(new Event("tempvs:onboarding-status-changed"));
-      if (preferences.dismissedAt && !requestedResume) setShowWall(true);
-      setCelebrated(Boolean(preferences.celebratedAt));
+      if (preferences && visibilityChoice.current === null) {
+        setShowWall(Boolean(preferences.dismissedAt));
+      }
+      if (preferences?.celebratedAt) setCelebrated(true);
     } catch {
-      setError("We could not load your setup progress. Your wall is still available.");
+      if (request === statusRequest.current) {
+        setError("We could not load your setup progress. Your Wall is still available.");
+      }
     } finally {
-      setLoading(false);
+      if (request === statusRequest.current) setLoading(false);
     }
-  };
+  }, [userId]);
+
+  const setWallPreference = useCallback((hidden: boolean) => {
+    visibilityChoice.current = hidden;
+    setShowWall(hidden);
+    storeWallPreference(userId, `pending:${hidden}`);
+    // A stale GET cannot undo a choice made here, and consecutive choices
+    // reach the server in the order the member made them.
+    const write = (wallPreferenceWrites.get(userId) || Promise.resolve())
+      .then(() => setOnboardingDismissed(hidden))
+      .then(() => {
+        if (wallPreferenceWrites.get(userId) === write) storeWallPreference(userId, String(hidden));
+      }, () => undefined)
+      .finally(() => {
+        if (wallPreferenceWrites.get(userId) === write) wallPreferenceWrites.delete(userId);
+      });
+    wallPreferenceWrites.set(userId, write);
+  }, [userId]);
 
   useEffect(() => {
     void refresh();
-    // The user ID is the only input to the initial progress read. Actions take
-    // the member back home, where this component is mounted again.
-    // oxlint-disable-next-line react/exhaustive-deps
-  }, [requestedResume, userId]);
+  }, [refresh]);
 
   useEffect(() => {
-    if (!requestedResume) return;
-    window.localStorage.removeItem(hiddenKey(userId));
-    setShowWall(false);
-    void setOnboardingDismissed(false).catch(() => undefined);
-  }, [requestedResume, userId]);
+    if (requestedResume) {
+      setWallPreference(false);
+    } else if (savedVisibility.pending && visibilityChoice.current === savedVisibility.hidden &&
+        !wallPreferenceWrites.has(userId)) {
+      setWallPreference(savedVisibility.hidden);
+    }
+  }, [requestedResume, savedVisibility, setWallPreference, userId]);
 
-  const persona = firstPersona(personas);
-  const steps = useMemo<Step[]>(
-    () => [
+  const persona = personas[0] || null;
+  const steps: Step[] = [
       {
         id: "persona",
         title: "Add a reenactment profile",
         description: "Create a persona for a period, impression, or group.",
-        action: "Create a profile",
-        to: "/profile?returnTo=%2F",
+        action: "Create reenactment profile",
+        to: "/profile?setup=persona&returnTo=%2F",
         complete: status.personaCount > 0,
       },
       {
         id: "item",
-        title: "Document an item",
-        description: "Add clothing, armour, weapons, or equipment to its collection.",
-        action: "Open owned items",
-        to: persona
-          ? `/stash/${persona.alias || persona.id}?returnTo=%2F`
-          : "/profile?returnTo=%2F",
+        title: "Add an item",
+        description: "Document a piece of your kit in a collection.",
+        action: "Add an item",
+        to: persona ? `/stash/${persona.alias || persona.id}?setup=item&returnTo=%2F` : undefined,
+        prerequisite: persona ? undefined : "Create a reenactment profile first.",
         complete: status.itemCount > 0,
       },
       {
         id: "evidence",
         title: "Link a Library source to an item",
-        description: "In Owned items, open an item and choose Add source to link the evidence behind it.",
-        action: persona ? "Open owned items" : "Create a profile",
-        to: persona
-          ? `/stash/${persona.alias || persona.id}?returnTo=%2F`
-          : "/profile?returnTo=%2F",
+        description: "Find the historical evidence behind a piece of your kit.",
+        action: "Add a Library source",
+        prerequisite: status.itemCount > 0 ? undefined : "Add an item first.",
         complete: status.sourcedItemCount > 0,
       },
       {
         id: "community",
         title: "Connect with the community",
-        description: "Follow a profile, club, or event—or join a club—to personalise your wall.",
+        description: "Follow a profile, club, or event, or join a club to personalise your Wall.",
         action: "Explore clubs",
         to: "/clubs",
         complete: status.connectionCount > 0,
       },
-    ],
-    [persona, status],
-  );
+  ];
   const completeSteps = steps.filter((step) => step.complete).length;
   const ready = completeSteps === steps.length;
+  const nextStep = steps.find((step) => !step.complete && !step.prerequisite);
 
   useEffect(() => {
     if (!ready || showWall || celebrated) return;
@@ -221,19 +292,56 @@ export default function OnboardingHome({ userId }: { userId: string }) {
   }, [celebrated, ready, showWall]);
 
   const openWall = () => {
-    window.localStorage.setItem(hiddenKey(userId), "true");
-    setShowWall(true);
-    void setOnboardingDismissed(true).catch(() => undefined);
+    itemRequest.current += 1;
+    setFindingItem(false);
+    setWallPreference(true);
+    if (requestedResume) navigate("/", { replace: true });
   };
   const resumeGuide = () => {
-    window.localStorage.removeItem(hiddenKey(userId));
-    setShowWall(false);
-    void setOnboardingDismissed(false).catch(() => undefined);
-    void refresh();
+    setWallPreference(false);
+    if (error || status.partial) void refresh();
+  };
+
+  const openSourcePicker = async () => {
+    const request = ++itemRequest.current;
+    setFindingItem(true);
+    setEvidenceError("");
+    try {
+      const target = await findItemToSource(personas);
+      if (request !== itemRequest.current) return;
+      if (target) {
+        const profileId = target.profile.alias || target.profile.id;
+        navigate(`/stash/${profileId}/items/${target.item.id}?setup=source&returnTo=%2F`);
+      } else {
+        setEvidenceError("No item without a source was found. Add an item or refresh your setup progress.");
+        void refresh();
+      }
+    } catch {
+      if (request === itemRequest.current) {
+        setEvidenceError("We couldn’t find an item right now. Try again.");
+      }
+    } finally {
+      if (request === itemRequest.current) setFindingItem(false);
+    }
+  };
+
+  const stepAction = (step: Step, primary = false) => {
+    const style = primary ? "btn-dark" : "btn-outline-dark btn-sm";
+    if (step.to) return <Link className={`btn ${style}`} to={step.to}>{step.action}</Link>;
+    return (
+      <button className={`btn ${style}`} type="button" onClick={() => void openSourcePicker()} disabled={findingItem}>
+        {findingItem ? "Finding an item…" : step.action}
+      </button>
+    );
   };
 
   if (loading && !showWall) {
-    return <div className="home-message-panel"><Spinner size="sm" /></div>;
+    return (
+      <div className="home-message-panel">
+        <Spinner size="sm" />
+        <Button variant="link" onClick={openWall}>Go to my Wall</Button>
+      </div>
+    );
   }
 
   if (error && !showWall) {
@@ -258,7 +366,7 @@ export default function OnboardingHome({ userId }: { userId: string }) {
         )}
         {!ready && (
           <section className="onboarding-resume mx-4 mx-xl-5 mt-4" aria-label="Setup progress">
-            <OnboardingProgress completed={completeSteps} total={steps.length} label="Profile setup" countLabel="foundations complete" compact status={loading ? "loading" : error ? "unavailable" : "ready"} />
+            <OnboardingProgress completed={completeSteps} total={steps.length} label="Profile setup" countLabel="steps complete" compact showPercentage={false} status={loading ? "loading" : error ? "unavailable" : "ready"} />
             <Button variant="link" className="p-0" onClick={resumeGuide}>Resume setup</Button>
           </section>
         )}
@@ -271,20 +379,14 @@ export default function OnboardingHome({ userId }: { userId: string }) {
   return (
     <main className="onboarding-home px-4 px-xl-5 pb-4">
       <section className="onboarding-hero">
-        <p className="onboarding-kicker">Welcome to Tempvs</p>
-        <h1>Bring your history to life</h1>
-        <p className="onboarding-hero-intro">
-          Build a historically grounded reenactment profile, document the kit
-          behind it, and connect with people and events.
-        </p>
-        <p className="onboarding-how-it-works">
-          One account can hold several reenactment profiles; each reenactment
-          profile can document items with photos or your own equipment,
-          supported by shared Library sources. Sources are public: but only
-          members with the appropriate role can propose improvements, which
-          are reviewed before publication.
-        </p>
-        <OnboardingProgress completed={completeSteps} total={steps.length} label="Profile setup" countLabel="foundations complete" />
+        <h1>Set up your Tempvs home</h1>
+        <p>Build a reenactment profile, document your kit, and find your community. You can finish setup anytime.</p>
+        <div className="onboarding-hero-actions">
+          {nextStep && stepAction(nextStep, true)}
+          <Button variant="link" onClick={openWall}>Go to my Wall</Button>
+        </div>
+        {evidenceError && <p className="onboarding-partial-status" role="alert">{evidenceError}</p>}
+        <OnboardingProgress completed={completeSteps} total={steps.length} label="Profile setup" countLabel="steps complete" showPercentage={false} />
         {status.partial && (
           <p className="onboarding-partial-status" role="status">
             Some setup details are still updating. Your completed work is safe;
@@ -293,15 +395,17 @@ export default function OnboardingHome({ userId }: { userId: string }) {
         )}
       </section>
 
-      <section className="onboarding-steps" aria-label="Get started">
-        {steps.map((step, index) => (
+      <section className="onboarding-steps onboarding-checklist" aria-label="Setup checklist">
+        {steps.map((step) => (
           <article key={step.id} className={`onboarding-step${step.complete ? " onboarding-step-complete" : ""}`}>
-            <div className="onboarding-step-number" aria-hidden="true">{step.complete ? "✓" : index + 1}</div>
+            <span className="onboarding-step-marker" aria-hidden="true">{step.complete ? "✓" : "○"}</span>
             <div>
               <h2>{step.title}</h2>
-              <p>{step.description}</p>
+              {!step.complete && <p>{step.prerequisite || step.description}</p>}
             </div>
-            {step.complete ? <span className="onboarding-complete">Complete</span> : <Link className="btn btn-outline-dark btn-sm" to={step.to}>{step.action}</Link>}
+            {step.complete ? <span className="onboarding-complete">Complete</span> : (
+              step !== nextStep && !step.prerequisite && stepAction(step)
+            )}
           </article>
         ))}
       </section>
@@ -318,7 +422,6 @@ export default function OnboardingHome({ userId }: { userId: string }) {
           <Link className="btn btn-outline-secondary" to="/library">Library</Link>
         </div>
       </section>
-      <Button variant="link" className="onboarding-wall-action" onClick={openWall}>Show my wall now</Button>
     </main>
   );
 }

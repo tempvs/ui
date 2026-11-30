@@ -32,6 +32,7 @@ import EditableHistoricalRangeField from "../component/EditableHistoricalRangeFi
 import ProfileHeaderBreadcrumb from "./components/ProfileHeaderBreadcrumb";
 import PostPanel from "../post/PostPanel";
 import { hasStagedMapAttachmentForTarget } from "../map/pendingMapAttachment";
+import { safeReturnPath } from "../auth/returnPath";
 import {
   createClubProfile,
   createUserProfile,
@@ -143,6 +144,7 @@ class ProfilePage extends Component<ProfilePageProps, ProfilePageState> {
       avatarImageStatuses: {},
       loaded: false,
       notFound: false,
+      loadError: false,
       createMode: false,
       currentUserId: null,
       oauthProfile: null,
@@ -245,7 +247,7 @@ class ProfilePage extends Component<ProfilePageProps, ProfilePageState> {
     fetchProfileById(id, {
       onSuccess: (profile) => this.renderProfile(profile),
       onMissing: () => this.handleMissingProfile(id),
-      onError: () => this.handleMissingProfile(id),
+      onError: this.handleProfileLoadError,
     });
   }
 
@@ -257,7 +259,7 @@ class ProfilePage extends Component<ProfilePageProps, ProfilePageState> {
             ? this.renderProfile(profile)
             : this.handleMissingProfile(this.props.userId),
         )
-        .catch(() => this.handleMissingProfile(this.props.userId));
+        .catch(this.handleProfileLoadError);
       return;
     }
 
@@ -460,6 +462,17 @@ class ProfilePage extends Component<ProfilePageProps, ProfilePageState> {
         }),
       );
   }
+
+  handleProfileLoadError = () => {
+    this.setState({ loaded: true, loadError: true, notFound: false, createMode: false });
+  };
+
+  retryProfileLoad = () => {
+    this.setState({ loaded: false, loadError: false }, () => {
+      if (this.props.id || this.props.userId) this.loadRequestedProfile();
+      else this.fetchProfile(null);
+    });
+  };
 
   handleMissingProfile(id: string | null | undefined) {
     if (id) {
@@ -939,12 +952,16 @@ class ProfilePage extends Component<ProfilePageProps, ProfilePageState> {
     });
   };
 
-  /** Onboarding action cards deliberately return to the home guide after a
-   * successful profile write. Other profile creation remains in-place. */
   afterProfileCreated = (profile: Profile) => {
-    const returnTo = new URLSearchParams(window.location.search).get("returnTo");
+    const params = new URLSearchParams(window.location.search);
+    const returnTo = safeReturnPath(params.get("returnTo"));
+    if (profile.type === "USER") {
+      const path = returnTo?.split(/[?#]/, 1)[0];
+      window.location.replace(path && !/^\/profile\/?$/i.test(path) && returnTo ? returnTo : "/");
+      return;
+    }
     if (returnTo === "/") {
-      window.location.assign(returnTo);
+      window.location.replace(returnTo);
       return;
     }
     this.renderProfile(profile);
@@ -1034,10 +1051,15 @@ class ProfilePage extends Component<ProfilePageProps, ProfilePageState> {
       this.userProfilesCache.set(this.profileCacheKey(profile.userId), profile);
     }
 
+    const creatingReenactment = !this.props.id && !this.props.userId &&
+      profile.type === "USER" && profile.userId === this.state.currentUserId &&
+      new URLSearchParams(window.location.search).get("setup") === "persona";
+
     this.setState(
       (prevState) => ({
         loaded: true,
         notFound: false,
+        loadError: false,
         createMode: false,
         profileId: profile.id,
         userId: profile.userId ?? null,
@@ -1072,8 +1094,8 @@ class ProfilePage extends Component<ProfilePageProps, ProfilePageState> {
               [savedField]: "saved",
             }
           : {},
-        clubProfileCreateVisible:
-          profile.type === "USER" ? prevState.clubProfileCreateVisible : false,
+        clubProfileCreateVisible: profile.type === "USER" &&
+          (prevState.clubProfileCreateVisible || (!prevState.loaded && creatingReenactment)),
         clubProfileCreateError: false,
       }),
       () => {
@@ -1083,7 +1105,7 @@ class ProfilePage extends Component<ProfilePageProps, ProfilePageState> {
     );
 
     const canonicalPath = this.getCanonicalProfilePath(profile);
-    if (window.location.pathname !== canonicalPath) {
+    if (!creatingReenactment && window.location.pathname !== canonicalPath) {
       window.history.replaceState(null, "", canonicalPath);
     }
 
@@ -1560,7 +1582,7 @@ class ProfilePage extends Component<ProfilePageProps, ProfilePageState> {
         <CreateProfileForm
           firstName={this.state.firstName}
           lastName={this.state.lastName}
-          isErrorMessage={this.state.messageVariant === "error"}
+          error={this.state.messageVariant === "error" ? this.state.message : null}
           t={this.t.bind(this)}
           onChange={this.handleInputChange}
           onSubmit={this.handleCreateProfile}
@@ -1970,6 +1992,17 @@ class ProfilePage extends Component<ProfilePageProps, ProfilePageState> {
 
     if (this.state.createMode) {
       return this.renderCreateProfile();
+    }
+
+    if (this.state.loadError) {
+      return (
+        <PageLayout header={{ title: "Profile" }}>
+          <p role="alert">{this.t("profile.load.failed", "We couldn’t load this profile right now.")}</p>
+          <Button variant="outline-secondary" onClick={this.retryProfileLoad}>
+            {this.t("profile.load.retry", "Try again")}
+          </Button>
+        </PageLayout>
+      );
     }
 
     if (this.state.notFound) {

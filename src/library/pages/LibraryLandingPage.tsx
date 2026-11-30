@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Col, OverlayTrigger, Row } from "react-bootstrap";
 import { FormattedMessage } from "react-intl";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 
 import HoverPopover from "../../component/HoverPopover";
 import Spinner from "../../component/Spinner";
@@ -15,8 +15,9 @@ import {
   updateRoleRequest,
 } from "../libraryApi";
 import LibrarySectionHeader from "../components/LibrarySectionHeader";
-import {
+import LibraryJourney, {
   LibraryHint,
+  libraryPeriodsPath,
   useLibraryJourneyViewer,
 } from "../onboarding/LibraryJourney";
 import { PERIODS } from "../libraryShared";
@@ -27,11 +28,18 @@ import {
 } from "../libraryRoles";
 
 export default function LibraryLandingPage() {
+  const { hash, key } = useLocation();
+  const periodGrid = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(true);
   const [welcome, setWelcome] = useState<LibraryWelcome | null>(null);
   const [userInfo, setUserInfo] = useState<LibraryViewer>(null);
   useLibraryJourneyViewer(userInfo);
   const [error, setError] = useState<string | null>(null);
+  const [savingRole, setSavingRole] = useState(false);
+
+  useEffect(() => {
+    if (hash === "#library-periods") periodGrid.current?.focus();
+  }, [hash, key]);
 
   const loadWelcome = async () => {
     setLoading(true);
@@ -60,6 +68,7 @@ export default function LibraryLandingPage() {
   }, []);
 
   const handleRoleAction = async (role: string, pending: boolean) => {
+    setSavingRole(true);
     setError(null);
     const method = pending ? "DELETE" : "POST";
 
@@ -76,6 +85,8 @@ export default function LibraryLandingPage() {
       setUserInfo(viewer);
     } catch (fetchError) {
       setError(getErrorMessage(fetchError));
+    } finally {
+      setSavingRole(false);
     }
   };
 
@@ -144,22 +155,23 @@ export default function LibraryLandingPage() {
         </LibraryHint>
       )}
       {roleRequests.map((request) => (
-        <OverlayTrigger
-          key={request.role}
-          trigger={["hover", "focus"]}
-          placement="bottom"
-          overlay={<HoverPopover text="" default={request.description} />}
-        >
-          <Button
-            variant="outline-dark"
-            size="sm"
-            onClick={() => handleRoleAction(request.role, request.pending)}
+        <div className="d-flex align-items-center gap-2 flex-wrap" key={request.role}>
+          {request.pending && <span className="small" role="status">{request.label.replace(/^Request /i, "")} pending</span>}
+          <OverlayTrigger
+            trigger={["hover", "focus"]}
+            placement="bottom"
+            overlay={<HoverPopover text="" default={request.description} />}
           >
-            {request.pending
-              ? `Cancel ${request.label.toLowerCase()}`
-              : request.label}
-          </Button>
-        </OverlayTrigger>
+            <Button
+              variant="outline-dark"
+              size="sm"
+              disabled={savingRole}
+              onClick={() => handleRoleAction(request.role, request.pending)}
+            >
+              {request.pending ? "Cancel request" : request.label}
+            </Button>
+          </OverlayTrigger>
+        </div>
       ))}
     </div>
   );
@@ -179,22 +191,19 @@ export default function LibraryLandingPage() {
       <Row className="g-4 align-items-start">
         <Col lg={12}>
           <div className="d-flex flex-column gap-3">
-            <div>
-              <h1 className="mb-2">
-                <FormattedMessage
-                  id="periods.title"
-                  defaultMessage="Historical periods"
-                />
-              </h1>
-              <p className="text-muted small mb-0">
-                Browse the catalogue by era, then drill into individual sources
-                and their image gallery. Date ranges are approximate and some
-                historical transitions overlap. These browsing categories follow
-                mainly European conventions; use each record’s specific years
-                for precise dating.
-              </p>
-            </div>
-            <Row className="g-3">
+            <header className="library-catalogue-heading">
+              <div>
+                <h1 className="mb-2">
+                  <FormattedMessage id="periods.title" defaultMessage="Historical periods" />
+                </h1>
+                <p className="text-muted small mb-0">
+                  Explore historical sources and images by era. Periods follow mainly European conventions and can overlap.
+                </p>
+              </div>
+              <Link className="btn btn-dark" to={libraryPeriodsPath}>Browse periods</Link>
+            </header>
+            <LibraryJourney recommendTopic />
+            <Row className="g-3" id="library-periods" ref={periodGrid} tabIndex={-1} role="region" aria-label="Browse historical periods">
               {periods.map((period) => (
                 <Col md={6} xl={4} key={period}>
                   <LibraryHint

@@ -55,7 +55,7 @@ export default function HomePage() {
       </div>
     );
   if (userId && profileMissing) return <Navigate replace to="/profile" />;
-  if (userId) return <OnboardingHome userId={userId} />;
+  if (userId) return <OnboardingHome key={userId} userId={userId} />;
   return (
     <Container fluid className="home-shell px-4 px-xl-5">
       <Row className="home-landing-row">

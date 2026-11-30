@@ -1,6 +1,6 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 
 import OnboardingHome from "./OnboardingHome";
 
@@ -16,6 +16,7 @@ jest.mock("../profile/profileApi", () => ({
 jest.mock("../profile/stashApi", () => ({
   getProfileStash: jest.fn(),
   getGroupItemsByIds: jest.fn().mockResolvedValue(new Map()),
+  getGroupItemsPage: jest.fn(),
 }));
 jest.mock("../club/clubApi", () => ({
   getFollowedClubs: jest.fn().mockResolvedValue([]),
@@ -59,10 +60,11 @@ test("shows the guided journey and does not treat an empty profile as ready", as
     </MemoryRouter>,
   );
 
-  expect(await screen.findByText("Bring your history to life")).toBeInTheDocument();
-  expect(screen.getByText(/One account can hold several reenactment profiles/)).toBeInTheDocument();
-  expect(screen.getByText("0 of 4", { exact: false })).toBeInTheDocument();
-  expect(screen.getAllByRole("link", { name: "Create a profile" })[0]).toHaveAttribute("href", "/profile?returnTo=%2F");
+  expect(await screen.findByRole("heading", { name: "Set up your Tempvs home" })).toBeInTheDocument();
+  expect(screen.getByText("0 of 4 steps complete")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Create reenactment profile" })).toHaveAttribute("href", "/profile?setup=persona&returnTo=%2F");
+  expect(screen.queryByRole("link", { name: "Add an item" })).not.toBeInTheDocument();
+  expect(screen.getByText("Create a reenactment profile first.")).toBeInTheDocument();
   expect(screen.queryByText("Your wall")).not.toBeInTheDocument();
   expect(screen.getByRole("progressbar", { name: "Profile setup" })).toHaveAttribute("aria-valuenow", "0");
 });
@@ -71,14 +73,14 @@ test("half-completed setup shares its percentage with the compact Wall resume co
   const api = jest.requireMock("../profile/profileApi") as Record<string, jest.Mock>;
   api.getOnboardingStatus.mockResolvedValue({ personaCount: 1, itemCount: 1, sourcedItemCount: 0, connectionCount: 0, partial: true });
   render(<MemoryRouter><OnboardingHome userId="half-setup" /></MemoryRouter>);
-  await screen.findByText("50% complete");
+  await screen.findByText("2 of 4 steps complete");
   expect(screen.getByText(/Some setup details are still updating/)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Show my wall now" }));
+  fireEvent.click(screen.getByRole("button", { name: "Go to my Wall" }));
   expect(screen.getByText("Your wall")).toBeInTheDocument();
   expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "50");
-  expect(screen.getByText("2 of 4 foundations complete")).toBeInTheDocument();
+  expect(screen.getByText("2 of 4 steps complete")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Resume setup" }));
-  await screen.findByRole("heading", { name: "Bring your history to life" });
+  await screen.findByRole("heading", { name: "Set up your Tempvs home" });
   expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "50");
 });
 
@@ -123,6 +125,46 @@ test("setup query resumes the guide after it was dismissed", async () => {
     </MemoryRouter>,
   );
 
-  expect(await screen.findByText("Bring your history to life")).toBeInTheDocument();
-  expect(profileApi.setOnboardingDismissed).toHaveBeenCalledWith(false);
+  expect(await screen.findByRole("heading", { name: "Set up your Tempvs home" })).toBeInTheDocument();
+  await waitFor(() => expect(profileApi.setOnboardingDismissed).toHaveBeenCalledWith(false));
+});
+
+test("resuming setup survives an older dismissed preference", async () => {
+  const api = jest.requireMock("../profile/profileApi") as Record<string, jest.Mock>;
+  window.localStorage.setItem("tempvs:onboarding:wall:slow-save", "true");
+  let finishRead!: (value: { dismissedAt: string }) => void;
+  api.getOnboardingPreferences.mockReturnValue(new Promise((resolve) => { finishRead = resolve; }));
+
+  render(<MemoryRouter><OnboardingHome userId="slow-save" /></MemoryRouter>);
+  fireEvent.click(screen.getByRole("button", { name: "Resume setup" }));
+  await act(async () => finishRead({ dismissedAt: "2026-11-03T00:00:00.000Z" }));
+
+  await screen.findByRole("heading", { name: "Set up your Tempvs home" });
+  expect(screen.queryByText("Your wall")).not.toBeInTheDocument();
+  expect(api.setOnboardingDismissed).toHaveBeenCalledWith(false);
+});
+
+function ItemDestination() {
+  const { pathname, search } = useLocation();
+  return <p>{pathname}{search}</p>;
+}
+
+test("opens source linking for an item on another owned profile", async () => {
+  const api = jest.requireMock("../profile/profileApi") as Record<string, jest.Mock>;
+  const stashApi = jest.requireMock("../profile/stashApi") as Record<string, jest.Mock>;
+  api.getOnboardingStatus.mockResolvedValue({ personaCount: 2, itemCount: 1, sourcedItemCount: 0, connectionCount: 1 });
+  api.getClubProfiles.mockResolvedValue([{ id: "first", type: "CLUB" }, { id: "second", type: "CLUB" }]);
+  stashApi.getProfileStash.mockResolvedValueOnce({ groups: [] }).mockResolvedValueOnce({ groups: [{ id: "collection" }] });
+  stashApi.getGroupItemsPage.mockResolvedValue({ content: [{ id: "boots", sources: [] }] });
+
+  render(
+    <MemoryRouter>
+      <Routes>
+        <Route path="/" element={<OnboardingHome userId="item-owner" />} />
+        <Route path="/stash/:id/items/:itemId" element={<ItemDestination />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Add a Library source" }));
+  await screen.findByText("/stash/second/items/boots?setup=source&returnTo=%2F");
 });

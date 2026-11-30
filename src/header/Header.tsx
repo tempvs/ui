@@ -13,6 +13,7 @@ import NotificationButton from "../notification/NotificationButton";
 import SearchDialog from "../search/LazySearchDialog";
 import LoginRegisterButton from "../auth/LoginRegisterButton";
 import AccountMenu from "../auth/AccountMenu";
+import { memberProfileSetupPath } from "../auth/returnPath";
 import {
   endSession,
   observeSessionResponses,
@@ -56,6 +57,7 @@ type HeaderState = {
 
 type HeaderProps = {
   locationPath: string;
+  returnPath: string;
   navigate: NavigateFunction;
 };
 
@@ -386,9 +388,9 @@ class HeaderContent extends Component<HeaderProps, HeaderState> {
         // from any public page, not merely the landing page.
         if (
           userProfileResult.missing &&
-          this.props.locationPath !== "/profile"
+          !/^\/profile\/?$/i.test(this.props.locationPath)
         ) {
-          this.props.navigate("/profile", { replace: true });
+          this.props.navigate(memberProfileSetupPath(this.props.returnPath), { replace: true });
         }
       })
       .catch(() => {
@@ -532,5 +534,11 @@ class HeaderContent extends Component<HeaderProps, HeaderState> {
 export default function Header() {
   const location = useLocation();
   const navigate = useNavigate();
-  return <HeaderContent locationPath={location.pathname} navigate={navigate} />;
+  return (
+    <HeaderContent
+      locationPath={location.pathname}
+      returnPath={`${location.pathname}${location.search}${location.hash}`}
+      navigate={navigate}
+    />
+  );
 }

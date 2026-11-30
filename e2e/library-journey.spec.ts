@@ -25,10 +25,11 @@ test("public profile setup fixture shares expanded and compact progress without 
   });
   await page.goto("/onboarding-fixture");
   await expect(page.getByRole("progressbar", { name: "Profile setup" })).toHaveAttribute("aria-valuenow", "50");
-  await expect(page.getByText("2 of 4 foundations complete")).toBeVisible();
+  await expect(page.getByText("2 of 4 steps complete")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Go to my Wall" })).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("profile-guide.png"), fullPage: true });
-  await page.getByRole("button", { name: "Show my wall now" }).click();
+  await page.getByRole("button", { name: "Go to my Wall" }).click();
   await expect(page.getByRole("button", { name: "Resume setup" })).toBeVisible();
   await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "50");
   expect(statusReads).toBe(1);
@@ -91,8 +92,10 @@ test("public Library guide fixture keeps plus hints visible, dismissible, and ac
   await page.goto("/library");
   await expect(page.getByText("7 of 8 topics learned")).toBeVisible();
   await expect(page.getByRole("progressbar", { name: "Library guide" })).toHaveAttribute("aria-valuenow", "88");
-  const topic = page.locator('[data-topic="proposal"]');
-  await expect(topic.locator(".onboarding-step-number")).toHaveText("4");
+  await expect(page.getByRole("button", { name: "Open Library guide" })).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("heading", { name: "Historical periods" })).toBeInViewport();
+  await page.getByRole("link", { name: "Choose a period" }).click();
+  await expect(page.getByRole("region", { name: "Browse historical periods" })).toBeFocused();
   await page.screenshot({
     path: testInfo.outputPath("library-guide.png"),
     fullPage: true,
@@ -198,7 +201,10 @@ test("public Library guide fixture keeps plus hints visible, dismissible, and ac
   expect(progress.dismissedHints).toContain("proposal");
   await page.emulateMedia({ reducedMotion: "reduce" });
   expect(await page.locator(".onboarding-progress-track > span").evaluate((bar) => getComputedStyle(bar).transitionDuration)).toBe("0s");
-  const acknowledge = page.locator('[data-topic="proposal"]').getByRole("button", { name: "I already know this" });
+  await page.getByRole("button", { name: "Open Library guide" }).click();
+  const proposalTopic = page.locator('[data-topic="proposal"]');
+  await expect(proposalTopic.locator(".onboarding-step-number")).toHaveText("4");
+  const acknowledge = proposalTopic.getByRole("button", { name: "I already know this" });
   await acknowledge.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100");
