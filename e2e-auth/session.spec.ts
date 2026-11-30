@@ -35,8 +35,12 @@ test("real dev login, session persistence, expiry and logout update the navbar",
   await expect(account).toBeVisible();
   await page.goto("/map");
   // The fixture intentionally has no personal profile or public test data.
-  // New-account onboarding redirects every authenticated route to setup.
-  await expect(page).toHaveURL(/\/profile\?returnTo=%2Fmap$/);
+  // Map may add its default scope to the return path before setup redirects.
+  await expect(page).toHaveURL((url) => {
+    const returnTo = url.searchParams.get("returnTo");
+    return url.pathname === "/profile" &&
+      (returnTo === "/map" || returnTo?.startsWith("/map?") === true);
+  });
   await expect(account).toBeVisible();
 
   // Invalidate the real session without replacing any API responses. The next
