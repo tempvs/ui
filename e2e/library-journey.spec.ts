@@ -213,7 +213,8 @@ test("public Library guide fixture keeps plus hints visible, dismissible, and ac
   expect(reads).toBe(1);
   expect(progress.dismissedHints).toContain("proposal");
   await page.emulateMedia({ reducedMotion: "reduce" });
-  expect(await page.locator(".onboarding-progress-track > span").evaluate((bar) => getComputedStyle(bar).transitionDuration)).toBe("0s");
+  const progressFill = page.getByRole("progressbar", { name: "Library guide" }).locator("span");
+  await expect(progressFill).toHaveCSS("transition-duration", "0s");
   await page.getByRole("button", { name: "Open Library guide" }).click();
   const topics = page.getByRole("region", { name: "Library topics" });
   const proposalTopic = topics.getByRole("button", { name: "Propose or amend a source Next topic" });
