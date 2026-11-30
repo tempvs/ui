@@ -17,6 +17,7 @@ import {
 } from "../libraryRoles";
 import DismissibleCoachmark from "../../component/DismissibleCoachmark";
 import OnboardingProgress from "../../onboarding/OnboardingProgress";
+import GuideWorkspace from "../../onboarding/GuideWorkspace";
 import {
   libraryLearningSnapshot,
   loadLibraryLearning,
@@ -322,12 +323,11 @@ export default function LibraryJourney({
 }) {
   const journey = useContext(Context);
   const [expanded, setExpanded] = useState(false);
+  const [initialTopic, setInitialTopic] = useState<LibraryTopic>();
   const [roleNotice, setRoleNotice] = useState("");
   const detailsId = useId();
   const previousRole = useRef<{ userId: string; topics: LibraryTopic[] } | null>(null);
-  const guide = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
-  const focusTopic = useRef<LibraryTopic | "toggle" | null>(null);
   const libraryLanding = useLocation().pathname.replace(/\/+$/, "") === "/library";
   const steps = useMemo(
     () => librarySteps(journey?.viewer || null),
@@ -337,6 +337,7 @@ export default function LibraryJourney({
   const learned = journey?.learned;
   useEffect(() => {
     setExpanded(false);
+    setInitialTopic(undefined);
     setRoleNotice("");
   }, [userId]);
   useEffect(() => {
@@ -350,122 +351,118 @@ export default function LibraryJourney({
     }
     previousRole.current = { userId, topics };
   }, [userId, journey?.ready, steps]);
-  useEffect(() => {
-    const topic = focusTopic.current;
-    if (!topic) return;
-    focusTopic.current = null;
-    const next = topic === "toggle" ? null : guide.current?.querySelector<HTMLButtonElement>(`[data-topic="${topic}"] button`);
-    (next || toggle.current)?.focus();
-  }, [expanded, learned]);
   if (!journey?.viewer) return null;
   const { viewer, ready, failed, hidden } = journey;
   const completed = new Set(learned);
   const audience = libraryAudience(viewer);
   const complete = ready && steps.every((step) => completed.has(step.id));
   const completeCount = steps.filter((step) => completed.has(step.id)).length;
-  const recommended = recommendTopic && ready && !hidden && !expanded
-    ? steps.find((step) => !completed.has(step.id))
-    : undefined;
+  const nextTopic = steps.find((step) => !completed.has(step.id));
+  const recommended = recommendTopic && ready && !hidden && !expanded ? nextTopic : undefined;
   const actionLink = (step: Step) => step.to && (
     <Link
-      className="btn btn-outline-dark btn-sm"
+      className="btn btn-dark workspace-primary btn-sm"
       to={step.to}
       onClick={step.to === libraryPeriodsPath && libraryLanding ? () => setExpanded(false) : undefined}
     >
       {step.action}
     </Link>
   );
-  const renderSteps = (isLearned: boolean) => (
-    <ol className="onboarding-steps library-journey-steps" aria-label={isLearned ? "Learned Library topics" : "Library topics to learn"}>
-      {steps.map((step, index) => ({ step, number: index + 1 }))
-        .filter(({ step }) => completed.has(step.id) === isLearned)
-        .map(({ step, number }) => (
-          <li key={step.id} value={number}>
-            <section data-topic={step.id} className={`onboarding-step library-journey-step${isLearned ? " onboarding-step-complete learned" : ""}`}>
-              <span className="onboarding-step-number" aria-hidden="true">{isLearned ? "✓" : number}</span>
-              <div>
-                <h2>{step.title}</h2>
-                <p>{step.copy}</p>
-              </div>
-              {isLearned ? <span className="onboarding-complete">Learned</span> : (
-                <div className="onboarding-step-actions">
-                  {actionLink(step)}
-                  <button type="button" className="btn btn-link btn-sm" onClick={() => {
-                    const next = steps.slice(number).find((candidate) => !completed.has(candidate.id))
-                      || steps.find((candidate) => candidate.id !== step.id && !completed.has(candidate.id));
-                    focusTopic.current = next?.id || "toggle";
-                    updateLibraryLearning(viewer.userId, { learned: [step.id] });
-                    if (!next) setExpanded(false);
-                  }}>
-                    {step.id === "workflow" || step.id === "overrides" ? "Got it" : "I already know this"}
-                  </button>
-                </div>
-              )}
-            </section>
-          </li>
-        ))}
-    </ol>
-  );
   return (
-    <aside ref={guide} className={`library-journey${recommendTopic ? " library-journey--landing" : " mx-4 mx-xl-5"}`} aria-label="Library guide">
-      <div className="library-journey-heading">
-        <div>
-          <strong>Library guide</strong>
-          <span className="ms-2 text-muted small">
-            {{ reader: "Reader", contributor: "Scribe", archivarius: "Archivarius", admin: "Admin" }[audience]}
-          </span>
-        </div>
-        <button
-          ref={toggle}
-          type="button"
-          className="btn btn-link btn-sm"
-          aria-expanded={expanded}
-          aria-controls={detailsId}
-          onClick={() => setExpanded(!expanded)}
-        >
-          {expanded ? "Close Library guide" : "Open Library guide"}
-        </button>
-      </div>
-      <OnboardingProgress completed={completeCount} total={steps.length} label="Library guide" countLabel="topics learned" compact={!expanded} showPercentage={false} status={ready ? "ready" : failed ? "unavailable" : "loading"} />
-      {failed && <button className="btn btn-link btn-sm px-0" type="button" onClick={() => void loadLibraryLearning(viewer.userId)}>Retry progress</button>}
-      {roleNotice && <p className="library-journey-notice" role="status">{roleNotice}</p>}
-      {complete && !expanded && <p className="library-journey-notice">Library guide complete.</p>}
-      {recommended && (
-        <div className="library-journey-next">
-          <span>Next topic <strong>{recommended.title}</strong></span>
-          {recommended.id !== "browse" && (recommended.to ? actionLink(recommended) : (
-            <button className="btn btn-outline-dark btn-sm" type="button" onClick={() => {
-              focusTopic.current = recommended.id;
-              setExpanded(true);
-            }}>Read topic</button>
-          ))}
-        </div>
-      )}
-      <div id={detailsId} hidden={!expanded}>
-        {expanded && <>
-          <p className="library-journey-intro">
-            {audience === "reader"
-              ? "Explore public historical evidence. Request Scribe access on the Library page when you are ready to contribute."
-              : "Propose → discuss and resolve tasks → independent approval → author publishes. Learn at your own pace; there is no need to create practice content."}
-          </p>
+    <aside className={`library-journey${recommendTopic ? " library-journey--landing" : " mx-4 mx-xl-5"}`} aria-label="Library guide">
+      <div className="workspace-surface library-journey-summary">
+        <header className="workspace-toolbar workspace-heading library-journey-heading">
+          <div>
+            <h2>Library guide</h2>
+            <span className="workspace-status">
+              {{ reader: "Reader", contributor: "Scribe", archivarius: "Archivarius", admin: "Admin" }[audience]}
+            </span>
+          </div>
           <button
+            ref={toggle}
             type="button"
-            className="btn btn-outline-secondary btn-sm"
-            onClick={() => updateLibraryLearning(viewer.userId, { audience, hidden: !hidden })}
+            className="btn btn-outline-dark btn-sm"
+            aria-expanded={expanded}
+            aria-controls={detailsId}
+            onClick={() => {
+              setInitialTopic(undefined);
+              setExpanded(!expanded);
+            }}
           >
-            {hidden ? "Show hints" : "Hide hints"}
+            {expanded ? "Close Library guide" : "Open Library guide"}
           </button>
-          {renderSteps(false)}
-          {completeCount > 0 && (
-            <details className="library-learned-topics mt-3">
-              <summary>
-                Learned topics (
-                {completeCount})
-              </summary>
-              {renderSteps(true)}
-            </details>
-          )}
-        </>}
+        </header>
+        <div className="library-journey-progress">
+          <OnboardingProgress completed={completeCount} total={steps.length} label="Library guide" countLabel="topics learned" compact showPercentage={false} status={ready ? "ready" : failed ? "unavailable" : "loading"} />
+          {failed && <button className="btn btn-link btn-sm px-0" type="button" onClick={() => void loadLibraryLearning(viewer.userId)}>Retry progress</button>}
+          {roleNotice && <p className="library-journey-notice" role="status">{roleNotice}</p>}
+          {complete && !expanded && <p className="library-journey-notice">Library guide complete.</p>}
+        </div>
+        {recommended && (
+          <div className="library-journey-next">
+            <span><span className="workspace-status" data-tone="pending">Next topic</span> <strong>{recommended.title}</strong></span>
+            {recommended.id !== "browse" && (recommended.to ? actionLink(recommended) : (
+              <button className="btn btn-dark workspace-primary btn-sm" type="button" onClick={() => {
+                setInitialTopic(recommended.id);
+                setExpanded(true);
+              }}>Read topic</button>
+            ))}
+          </div>
+        )}
+      </div>
+      <div id={detailsId} hidden={!expanded}>
+        {expanded && (
+          <GuideWorkspace
+            listLabel="Library topics"
+            detailLabel="Library topic details"
+            backLabel="Back to Library topics"
+            recommendedId={nextTopic?.id}
+            initialDetailId={initialTopic}
+            entries={steps.map((step) => ({
+              ...step,
+              status: completed.has(step.id) ? { label: "Learned", tone: "positive" as const }
+                : step === nextTopic ? { label: "Next topic", tone: "pending" as const }
+                : undefined,
+            }))}
+            toolbar={(
+              <div className="workspace-heading align-items-center">
+                <strong>Topics</strong>
+                <button
+                  type="button"
+                  className="btn btn-outline-dark btn-sm"
+                  onClick={() => updateLibraryLearning(viewer.userId, { audience, hidden: !hidden })}
+                >{hidden ? "Show hints" : "Hide hints"}</button>
+              </div>
+            )}
+            renderDetail={(step, select) => (
+              <>
+                <header className="workspace-heading">
+                  <h3>{step.title}</h3>
+                  {step.status && <span className="workspace-status" data-tone={step.status.tone}>{step.status.label}</span>}
+                </header>
+                <p className="guide-detail-copy">{step.copy}</p>
+                {(!completed.has(step.id) || step.to) && (
+                  <footer className="workspace-actions">
+                    {!completed.has(step.id) && (
+                      <button type="button" className={`btn btn-sm ${step.to ? "btn-outline-dark" : "btn-dark"}`} onClick={() => {
+                        const next = steps.find((candidate) => candidate.id !== step.id && !completed.has(candidate.id));
+                        updateLibraryLearning(viewer.userId, { learned: [step.id] });
+                        if (next) select(next.id);
+                        else {
+                          setExpanded(false);
+                          toggle.current?.focus();
+                        }
+                      }}>
+                        {step.id === "workflow" || step.id === "overrides" ? "Got it" : "I already know this"}
+                      </button>
+                    )}
+                    {actionLink(step)}
+                  </footer>
+                )}
+              </>
+            )}
+          />
+        )}
       </div>
     </aside>
   );

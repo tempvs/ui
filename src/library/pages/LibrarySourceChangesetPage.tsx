@@ -37,6 +37,7 @@ import {
   useLibraryProposalEvidence,
 } from "../onboarding/LibraryJourney";
 import { LibrarySourceEditor } from "./LibrarySourceEditPage";
+import "../../component/workspace.css";
 import "./libraryProposals.css";
 
 function responseError(
@@ -450,7 +451,7 @@ export function LibrarySourceChangesetReview({
         className={inQueue ? "proposal-review" : "proposal-review stash-shell p-3 p-md-4 mx-auto"}
         style={inQueue ? undefined : { maxWidth: "60rem" }}
       >
-        <header className="proposal-review-header">
+        <header className="proposal-review-header workspace-heading">
           <div>
             <Title className="h3 mb-1">{changeset.proposed.name || source.name}</Title>
             <div className="text-muted small">
@@ -459,7 +460,7 @@ export function LibrarySourceChangesetReview({
             </div>
           </div>
           <span
-            className="proposal-status"
+            className="proposal-status workspace-status"
             data-status={changeset.status}
           >
             {getProposalStatusLabel(changeset.status)}
@@ -727,7 +728,7 @@ export function LibrarySourceChangesetReview({
                 />
               </Form.Group>
             )}
-            <footer className="proposal-decision">
+            <footer className="proposal-decision workspace-actions">
               <div className="proposal-decision-copy small">
                 {blockingTasks.length > 0 && unpublished ? (
                   <p className="text-danger mb-0" role="status">

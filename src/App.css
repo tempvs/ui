@@ -1023,13 +1023,6 @@ h3 {
   padding-bottom: 2.5rem;
 }
 
-.profile-create-hero {
-  max-width: 38rem;
-  margin: 0 auto 1.1rem auto;
-  text-align: left;
-}
-
-.profile-create-kicker,
 .profile-entry-modal-kicker {
   display: block;
   color: #7d7050;
@@ -1056,7 +1049,6 @@ h3 {
   line-height: 1.45;
 }
 
-.profile-create-panel,
 .profile-entry-modal {
   border: 1px solid rgba(87, 102, 98, 0.14);
   background: linear-gradient(
@@ -1070,6 +1062,9 @@ h3 {
 .profile-create-panel {
   max-width: 38rem;
   margin: 0 auto;
+}
+
+.profile-create-form {
   padding: 1rem;
 }
 
@@ -1357,7 +1352,7 @@ h3 {
     padding-top: 1.25rem;
   }
 
-  .profile-create-panel {
+  .profile-create-form {
     padding: 0.9rem;
   }
 

@@ -2,6 +2,8 @@
 
 Tempvs UI
 
+See the [UI design guidance](AGENTS.md) for the shared workspace patterns used in Library proposals and onboarding.
+
 The app uses React 19, React Intl 12 and Vite 8. Use Node.js **26.13.1 LTS**
 and npm **11.20.0**, then run `npm ci`. `.node-version` and `.nvmrc` pin the
 tested version for local development; CI reads `.node-version`. Install/select

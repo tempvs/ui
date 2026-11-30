@@ -18,6 +18,7 @@ import type { Profile } from "../profile/profileTypes";
 import Spinner from "../component/Spinner";
 import WallPage from "../wall/WallPage";
 import OnboardingProgress from "./OnboardingProgress";
+import GuideWorkspace from "./GuideWorkspace";
 
 import "./onboarding.css";
 
@@ -107,7 +108,7 @@ type Step = {
 
 function WallSuggestions() {
   return (
-    <section className="onboarding-wall-suggestions" aria-labelledby="wall-suggestions-title">
+    <section className="onboarding-wall-suggestions workspace-surface" aria-labelledby="wall-suggestions-title">
       <h3 id="wall-suggestions-title">Find your community</h3>
       <p>Follow a club, profile, or event to bring relevant updates here.</p>
       <div className="onboarding-explore-actions">
@@ -122,7 +123,7 @@ function WallSuggestions() {
 function NextSuggestions({ persona }: { persona: Profile | null }) {
   const periodQuery = persona?.period ? `?period=${encodeURIComponent(persona.period)}` : "";
   return (
-    <section className="onboarding-next-suggestions mx-4 mx-xl-5 mt-4" aria-labelledby="next-suggestions-title">
+    <section className="onboarding-next-suggestions workspace-surface mx-4 mx-xl-5 mt-4" aria-labelledby="next-suggestions-title">
       <div>
         <h2 id="next-suggestions-title">Keep building your Tempvs home</h2>
         <p>These are optional ways to make your profile and Wall more useful.</p>
@@ -325,11 +326,10 @@ export default function OnboardingHome({ userId }: { userId: string }) {
     }
   };
 
-  const stepAction = (step: Step, primary = false) => {
-    const style = primary ? "btn-dark" : "btn-outline-dark btn-sm";
-    if (step.to) return <Link className={`btn ${style}`} to={step.to}>{step.action}</Link>;
+  const stepAction = (step: Step) => {
+    if (step.to) return <Link className="btn btn-dark workspace-primary" to={step.to}>{step.action}</Link>;
     return (
-      <button className={`btn ${style}`} type="button" onClick={() => void openSourcePicker()} disabled={findingItem}>
+      <button className="btn btn-dark workspace-primary" type="button" onClick={() => void openSourcePicker()} disabled={findingItem}>
         {findingItem ? "Finding an item…" : step.action}
       </button>
     );
@@ -365,9 +365,9 @@ export default function OnboardingHome({ userId }: { userId: string }) {
           </section>
         )}
         {!ready && (
-          <section className="onboarding-resume mx-4 mx-xl-5 mt-4" aria-label="Setup progress">
+          <section className="onboarding-resume workspace-surface mx-4 mx-xl-5 mt-4" aria-label="Setup progress">
             <OnboardingProgress completed={completeSteps} total={steps.length} label="Profile setup" countLabel="steps complete" compact showPercentage={false} status={loading ? "loading" : error ? "unavailable" : "ready"} />
-            <Button variant="link" className="p-0" onClick={resumeGuide}>Resume setup</Button>
+            <Button variant="dark" className="workspace-primary" onClick={resumeGuide}>Resume setup</Button>
           </section>
         )}
         {ready && <NextSuggestions persona={persona} />}
@@ -378,42 +378,55 @@ export default function OnboardingHome({ userId }: { userId: string }) {
 
   return (
     <main className="onboarding-home px-4 px-xl-5 pb-4">
-      <section className="onboarding-hero">
-        <h1>Set up your Tempvs home</h1>
-        <p>Build a reenactment profile, document your kit, and find your community. You can finish setup anytime.</p>
-        <div className="onboarding-hero-actions">
-          {nextStep && stepAction(nextStep, true)}
-          <Button variant="link" onClick={openWall}>Go to my Wall</Button>
+      <header className="onboarding-heading workspace-heading">
+        <div>
+          <h1>Set up your Tempvs home</h1>
+          <p>Build a reenactment profile, document your kit, and find your community. You can finish setup anytime.</p>
         </div>
-        {evidenceError && <p className="onboarding-partial-status" role="alert">{evidenceError}</p>}
-        <OnboardingProgress completed={completeSteps} total={steps.length} label="Profile setup" countLabel="steps complete" showPercentage={false} />
-        {status.partial && (
-          <p className="onboarding-partial-status" role="status">
-            Some setup details are still updating. Your completed work is safe;
-            refresh this page in a moment for the latest progress.
-          </p>
-        )}
-      </section>
-
-      <section className="onboarding-steps onboarding-checklist" aria-label="Setup checklist">
-        {steps.map((step) => (
-          <article key={step.id} className={`onboarding-step${step.complete ? " onboarding-step-complete" : ""}`}>
-            <span className="onboarding-step-marker" aria-hidden="true">{step.complete ? "✓" : "○"}</span>
-            <div>
-              <h2>{step.title}</h2>
-              {!step.complete && <p>{step.prerequisite || step.description}</p>}
-            </div>
-            {step.complete ? <span className="onboarding-complete">Complete</span> : (
-              step !== nextStep && !step.prerequisite && stepAction(step)
+        <Button variant="outline-dark" onClick={openWall}>Go to my Wall</Button>
+      </header>
+      {evidenceError && <Alert variant="warning" role="alert">{evidenceError}</Alert>}
+      <GuideWorkspace
+        listLabel="Setup checklist"
+        detailLabel="Setup step details"
+        backLabel="Back to setup checklist"
+        recommendedId={nextStep?.id}
+        entries={steps.map((step) => ({
+          ...step,
+          summary: step.complete ? undefined : step.prerequisite,
+          status: step.complete ? { label: "Complete", tone: "positive" as const }
+            : step === nextStep ? { label: "Next step", tone: "pending" as const }
+            : undefined,
+        }))}
+        toolbar={(
+          <>
+            <OnboardingProgress completed={completeSteps} total={steps.length} label="Profile setup" countLabel="steps complete" compact showPercentage={false} />
+            {status.partial && (
+              <p className="onboarding-partial-status" role="status">
+                Some setup details are still updating. Refresh for the latest progress.
+              </p>
             )}
-          </article>
-        ))}
-      </section>
+            {nextStep && <div className="onboarding-mobile-action">{stepAction(nextStep)}</div>}
+          </>
+        )}
+        renderDetail={(step) => (
+          <>
+            <header className="workspace-heading">
+              <h2>{step.title}</h2>
+              {step.status && <span className="workspace-status" data-tone={step.status.tone}>{step.status.label}</span>}
+            </header>
+            <p className="guide-detail-copy">{step.description}</p>
+            {!step.complete && (step.prerequisite ? (
+              <p className="text-muted small mb-0">{step.prerequisite}</p>
+            ) : <footer className="workspace-actions">{stepAction(step)}</footer>)}
+          </>
+        )}
+      />
 
-      <section className="onboarding-explore" aria-labelledby="explore-tempvs">
+      <section className="onboarding-explore workspace-surface" aria-labelledby="explore-tempvs">
         <div>
           <h2 id="explore-tempvs">Explore Tempvs</h2>
-          <p>Browsing is always open—find people, places, events, and the research behind them.</p>
+          <p>Find people, places, events, and the research behind them.</p>
         </div>
         <div className="onboarding-explore-actions">
           <Link className="btn btn-outline-secondary" to="/clubs">Clubs</Link>

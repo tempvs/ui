@@ -1001,7 +1001,7 @@ export function LibrarySourceEditor({
               {diff}
             </details>
           )}
-          <div className={inline ? "proposal-decision" : "d-flex justify-content-end"}>
+          <div className={inline ? "proposal-decision workspace-actions" : "d-flex justify-content-end"}>
             {inline && error && <div className="text-danger small" role="alert">{error}</div>}
             {inline && (
               <Button

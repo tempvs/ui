@@ -1,5 +1,5 @@
 import React from "react";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 
 import OnboardingHome from "./OnboardingHome";
@@ -62,7 +62,8 @@ test("shows the guided journey and does not treat an empty profile as ready", as
 
   expect(await screen.findByRole("heading", { name: "Set up your Tempvs home" })).toBeInTheDocument();
   expect(screen.getByText("0 of 4 steps complete")).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Create reenactment profile" })).toHaveAttribute("href", "/profile?setup=persona&returnTo=%2F");
+  const detail = screen.getByRole("region", { name: "Setup step details" });
+  expect(within(detail).getByRole("link", { name: "Create reenactment profile" })).toHaveAttribute("href", "/profile?setup=persona&returnTo=%2F");
   expect(screen.queryByRole("link", { name: "Add an item" })).not.toBeInTheDocument();
   expect(screen.getByText("Create a reenactment profile first.")).toBeInTheDocument();
   expect(screen.queryByText("Your wall")).not.toBeInTheDocument();
@@ -165,6 +166,7 @@ test("opens source linking for an item on another owned profile", async () => {
       </Routes>
     </MemoryRouter>,
   );
-  fireEvent.click(await screen.findByRole("button", { name: "Add a Library source" }));
+  const detail = await screen.findByRole("region", { name: "Setup step details" });
+  fireEvent.click(within(detail).getByRole("button", { name: "Add a Library source" }));
   await screen.findByText("/stash/second/items/boots?setup=source&returnTo=%2F");
 });

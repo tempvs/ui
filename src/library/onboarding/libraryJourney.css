@@ -1,27 +1,23 @@
 .library-journey {
   margin-top: 0.75rem;
   margin-bottom: 1rem;
-  border: 1px solid #d9ccb0;
-  border-radius: 0.75rem;
-  padding: 0.75rem 1rem;
-  background: #fffdf7;
-  color: #343c36;
-  text-align: left;
+  text-align: start;
 }
 .library-journey-heading {
-  display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  flex-wrap: wrap;
 }
+.library-journey-heading > div { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.library-journey-heading h2 { margin: 0; font-size: 1rem; }
 .library-journey.library-journey--landing { margin: 0; }
+.library-journey-progress { padding: 0.65rem 0.75rem; }
+.library-journey .guide-workspace { margin-top: 0.75rem; }
 .library-journey-next {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 0.35rem 0.75rem;
-  margin-top: 0.6rem;
+  padding: 0.65rem 0.75rem;
+  border-top: 1px solid var(--workspace-divider);
   font-size: 0.88rem;
 }
 .library-journey-next strong { margin-inline-start: 0.25rem; }
@@ -33,19 +29,9 @@
   gap: 0.75rem;
 }
 #library-periods { scroll-margin-top: 1rem; }
-.library-journey-intro {
-  max-width: 65rem;
-  margin: 0.5rem 0 1rem;
-  line-height: 1.5;
-  text-wrap: pretty;
-}
-.library-journey > .onboarding-progress { margin-top: 0.5rem; }
 .library-journey-notice { margin: 0.65rem 0 0; color: #506059; font-size: 0.9rem; }
-.library-journey-step { border-radius: 0.5rem; }
-.library-learned-topics summary { cursor: pointer; color: #33453d; }
 @media (max-width: 575.98px) {
   .library-journey:not(.library-journey--landing) { margin-inline: 0.75rem !important; }
-  .library-journey { padding: 0.75rem; }
 }
 .library-hint-block {
   display: block;

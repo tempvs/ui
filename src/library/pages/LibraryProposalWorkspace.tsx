@@ -53,21 +53,21 @@ export default function LibraryProposalWorkspace({
   }, [selected]);
 
   return (
-    <div className="proposal-workspace" data-selected={Boolean(selected)}>
+    <div className="proposal-workspace workspace-split" data-detail-open={Boolean(selected)}>
       <section
-        className="proposal-workspace-list"
+        className="proposal-workspace-list workspace-surface workspace-index"
         aria-label="Proposals"
         aria-busy={Boolean(loading)}
         ref={list}
         tabIndex={-1}
       >
-        {filters && <fieldset disabled={locked} className="proposal-filters">{filters}</fieldset>}
+        {filters && <fieldset disabled={locked} className="proposal-filters workspace-toolbar">{filters}</fieldset>}
         {loading && rows.length === 0 && <Spinner />}
         {!loading && rows.length === 0 && (
           <p className="proposal-empty text-muted mb-0">{emptyMessage}</p>
         )}
         {rows.length > 0 && (
-          <ul className="proposal-list list-unstyled mb-0">
+          <ul className="proposal-list workspace-list list-unstyled mb-0">
             {rows.map(({ source, changeset }) => {
               const active = selected?.changesetId === changeset.id;
               const summary = summarizeSourceChangeset(
@@ -80,7 +80,7 @@ export default function LibraryProposalWorkspace({
                 <li key={changeset.id}>
                   <button
                     type="button"
-                    className="proposal-list-row"
+                    className="proposal-list-row workspace-row"
                     aria-current={active || undefined}
                     aria-controls={panelId}
                     disabled={rowsLocked}
@@ -94,7 +94,7 @@ export default function LibraryProposalWorkspace({
                       {showPeriod && source.period ? `${getPeriodLabel(intl, source.period)} · ` : ""}
                       {summary.join(" · ") || "No content changes"}
                     </span>
-                    <span className="proposal-status" data-status={changeset.status}>
+                    <span className="proposal-status workspace-status" data-status={changeset.status}>
                       {getProposalStatusLabel(changeset.status)}
                     </span>
                   </button>
@@ -109,14 +109,14 @@ export default function LibraryProposalWorkspace({
       </section>
       <section
         id={panelId}
-        className="proposal-workspace-panel"
+        className="proposal-workspace-panel workspace-surface workspace-detail"
         aria-label="Proposal review"
         ref={panel}
         tabIndex={-1}
       >
         {selected ? (
           <>
-            <div className="proposal-workspace-back">
+            <div className="proposal-workspace-back workspace-back">
               <Button
                 type="button"
                 size="sm"

@@ -1,0 +1,9 @@
+# Tempvs UI design
+
+Use the [Library proposal workspace](src/library/pages/LibraryProposalWorkspace.tsx) as the reference for review, setup, and other guided workflows. Reuse the [shared workspace styles](src/component/workspace.css) and [guide workspace](src/onboarding/GuideWorkspace.tsx) where their structure fits.
+
+- Use warm paper surfaces, sand-colored toolbars, and thin dividers. Use the sage selected state and a labeled status pill for meaningful states. Keep the forest-green primary action in the detail pane’s action area.
+- Use a compact list and a wider detail pane for tasks with several selectable steps or records. At widths below 992 px, show one pane at a time. Keep a visible Back control in the detail pane, focus the pane on row activation, and restore focus to the selected row on return.
+- Keep one clear primary action per visible pane. Use outlined secondary controls, short task-oriented copy, and 44 px mobile row targets. Preserve useful actions and established permissions when changing a layout.
+- Keep optional guidance compact near the main task. In the Library, the catalogue leads and the full guide opens on demand. On Home, keep access to the Wall visible and support resuming setup.
+- Verify keyboard activation and focus, mobile and desktop layouts, loading and empty states, and the workflow’s normal entry points. Use the existing Playwright and unit suites for the affected flows.

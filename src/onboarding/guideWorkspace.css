@@ -1,0 +1,18 @@
+.guide-workspace-detail {
+  padding: clamp(0.85rem, 2.5vw, 1.6rem);
+  overflow-wrap: anywhere;
+}
+
+.guide-workspace-detail .workspace-heading {
+  align-items: center;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--workspace-border);
+}
+
+.guide-workspace-detail .workspace-heading h2,
+.guide-workspace-detail .workspace-heading h3 { margin: 0; font-size: 1.25rem; }
+.guide-workspace-detail .workspace-back { margin-bottom: 0.85rem; }
+.guide-detail-copy { margin: 0.9rem 0; max-width: 65ch; }
+.guide-workspace-detail .workspace-actions { margin-top: 1rem; }
+.guide-workspace-detail .workspace-actions > [role="alert"] { flex-basis: 100%; margin: 0; }
+.guide-workspace-detail:focus { outline: 2px solid var(--workspace-accent); outline-offset: -2px; }

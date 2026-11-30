@@ -2,6 +2,7 @@ import React from "react";
 import { Button, Col, Container, Form, Row } from "react-bootstrap";
 
 import { MessageFormatter } from "../profileTypes";
+import "../../component/workspace.css";
 
 type CreateProfileFormProps = {
   firstName?: string;
@@ -24,26 +25,19 @@ export default function CreateProfileForm({
     <Container fluid className="profile-create-shell px-4 px-xl-5">
       <Row className="justify-content-center">
         <Col xl={8} lg={9}>
-          <div className="profile-create-hero">
-            <span className="profile-create-kicker">
-              {t("profile.create.kicker", "Profile")}
-            </span>
-            <h2 className="profile-create-title">
-              {t("profile.create.title", "Create your profile")}
-            </h2>
-            <p className="profile-create-copy">
-              {t(
-                "profile.create.subtitle",
-                "Set up your member profile to continue.",
-              )}
-            </p>
-          </div>
-        </Col>
-      </Row>
-      <Row className="justify-content-center">
-        <Col xl={8} lg={9}>
-          <div className="profile-create-panel">
-            <Form onSubmit={onSubmit} className="profile-entry-form">
+          <section className="profile-create-panel workspace-surface" aria-labelledby="create-profile-title">
+            <header className="workspace-toolbar">
+              <h2 id="create-profile-title" className="profile-create-title">
+                {t("profile.create.title", "Create your profile")}
+              </h2>
+              <p className="profile-create-copy mb-0">
+                {t(
+                  "profile.create.subtitle",
+                  "Set up your member profile to continue.",
+                )}
+              </p>
+            </header>
+            <Form onSubmit={onSubmit} className="profile-entry-form profile-create-form">
               <div className="profile-entry-grid">
                 <Form.Group
                   controlId="firstName"
@@ -83,17 +77,13 @@ export default function CreateProfileForm({
                   {error}
                 </div>
               )}
-              <div className="profile-entry-actions">
-                <Button
-                  className="profile-entry-submit"
-                  variant="secondary"
-                  type="submit"
-                >
+              <div className="workspace-actions mt-3">
+                <Button variant="dark" type="submit">
                   {t("profile.create.submit", "Create profile")}
                 </Button>
               </div>
             </Form>
-          </div>
+          </section>
         </Col>
       </Row>
     </Container>

@@ -133,6 +133,7 @@ test("hiding the guide suppresses every hint; help can be reopened", async () =>
     screen.queryByRole("heading", { name: "Review independently" }),
   ).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Open Library guide" }));
+  fireEvent.click(screen.getByRole("button", { name: "Review independently" }));
   await screen.findByRole("heading", { name: "Review independently" });
   expect(screen.queryByText("Create a proposal")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Show hints" }));
@@ -143,10 +144,9 @@ test("experienced members can mark a topic known without performing an action", 
   mount();
   await screen.findByText("Create a proposal");
   fireEvent.click(screen.getByRole("button", { name: "Open Library guide" }));
-  const proposalStep = screen
-    .getByRole("heading", { name: "Propose or amend a source" })
-    .closest("section")!;
-  fireEvent.click(proposalStep.querySelector("button")!);
+  fireEvent.click(screen.getByRole("button", { name: "Propose or amend a source" }));
+  const detail = screen.getByRole("region", { name: "Library topic details" });
+  fireEvent.click(within(detail).getByRole("button", { name: "I already know this" }));
   await waitFor(() =>
     expect(screen.queryByText("Create a proposal")).not.toBeInTheDocument(),
   );
@@ -154,7 +154,8 @@ test("experienced members can mark a topic known without performing an action", 
     "proposal",
   );
   expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "13");
-  expect(screen.getByText("Check proposal status").closest("section")?.querySelector("button")).toHaveFocus();
+  expect(detail).toHaveFocus();
+  expect(within(detail).getByRole("heading", { name: "Browse a period" })).toBeInTheDocument();
 });
 
 function RefreshViewer({ viewer }: { viewer: LibraryViewer }) {
@@ -203,14 +204,16 @@ test.each([
   expect(progressReads()).toBe(1);
 });
 
-test("compact guides keep their percentage without expanding and known rows retain their numbers", async () => {
+test("compact guides keep their percentage and known topics stay available for reference", async () => {
   (fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ learned: ["browse", "workflow"] }) });
   mount("/library/period/ancient");
   await screen.findByText("2 of 8 topics learned");
   expect(screen.queryByRole("heading", { name: "Open a source" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Open Library guide" }));
-  const remaining = screen.getByRole("list", { name: "Library topics to learn" });
-  expect(within(remaining).getAllByRole("listitem").map((row) => row.getAttribute("value"))).toEqual(["2", "4", "5", "6", "7", "8"]);
+  const topics = screen.getByRole("region", { name: "Library topics" });
+  expect(within(topics).getAllByRole("listitem")).toHaveLength(8);
+  expect(within(topics).getByRole("button", { name: "Browse a period Learned" })).toBeInTheDocument();
+  expect(within(topics).getByRole("button", { name: "Open a source Next topic" })).toHaveAttribute("aria-current", "true");
   fireEvent.click(screen.getByRole("button", { name: "Close Library guide" }));
   expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "25");
 });
@@ -255,9 +258,10 @@ test("account changes load the new account's progress without carrying learning 
 test("the landing recommends one topic and keeps the full guide closed", async () => {
   mount("/library", true);
   await screen.findByText("Browse a period");
-  expect(screen.queryByRole("list", { name: "Library topics to learn" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Library topics" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Open Library guide" }));
   expect(screen.getByRole("link", { name: "Browse periods" })).toHaveAttribute("href", "/library#library-periods");
+  fireEvent.click(screen.getByRole("button", { name: "Propose or amend a source" }));
   expect(screen.getByRole("link", { name: "Choose a period" })).toHaveAttribute("href", "/library#library-periods");
 });
 
@@ -269,8 +273,9 @@ test("complete guides stay quiet and can be reopened for reference", async () =>
   expect(screen.getByText(/Library guide complete/)).toBeInTheDocument();
   expect(screen.queryByText("Create a proposal")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Open Library guide" }));
-  expect(screen.getByText("Learned topics (8)")).toBeInTheDocument();
-  expect(screen.getByRole("list", { name: "Library topics to learn" })).toBeEmptyDOMElement();
+  const topics = screen.getByRole("region", { name: "Library topics" });
+  expect(within(topics).getAllByText("Learned")).toHaveLength(8);
+  expect(screen.queryByRole("button", { name: "I already know this" })).not.toBeInTheDocument();
 });
 
 test("unavailable progress shows no percentage or hints", async () => {

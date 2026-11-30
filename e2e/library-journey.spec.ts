@@ -28,6 +28,19 @@ test("public profile setup fixture shares expanded and compact progress without 
   await expect(page.getByText("2 of 4 steps complete")).toBeVisible();
   await expect(page.getByRole("button", { name: "Go to my Wall" })).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const checklist = page.getByRole("region", { name: "Setup checklist" });
+  const community = checklist.getByRole("button", { name: "Connect with the community" });
+  await community.press("Enter");
+  const detail = page.getByRole("region", { name: "Setup step details" });
+  await expect(detail).toBeFocused();
+  await expect(detail.getByRole("link", { name: "Explore clubs" })).toBeVisible();
+  if (page.viewportSize()!.width < 992) {
+    await expect(checklist).toBeHidden();
+    await detail.getByRole("button", { name: "Back to setup checklist" }).click();
+    await expect(community).toBeFocused();
+  } else {
+    await expect(community).toHaveAttribute("aria-current", "true");
+  }
   await page.screenshot({ path: testInfo.outputPath("profile-guide.png"), fullPage: true });
   await page.getByRole("button", { name: "Go to my Wall" }).click();
   await expect(page.getByRole("button", { name: "Resume setup" })).toBeVisible();
@@ -202,9 +215,20 @@ test("public Library guide fixture keeps plus hints visible, dismissible, and ac
   await page.emulateMedia({ reducedMotion: "reduce" });
   expect(await page.locator(".onboarding-progress-track > span").evaluate((bar) => getComputedStyle(bar).transitionDuration)).toBe("0s");
   await page.getByRole("button", { name: "Open Library guide" }).click();
-  const proposalTopic = page.locator('[data-topic="proposal"]');
-  await expect(proposalTopic.locator(".onboarding-step-number")).toHaveText("4");
-  const acknowledge = proposalTopic.getByRole("button", { name: "I already know this" });
+  const topics = page.getByRole("region", { name: "Library topics" });
+  const proposalTopic = topics.getByRole("button", { name: "Propose or amend a source Next topic" });
+  await proposalTopic.press("Enter");
+  const topicDetail = page.getByRole("region", { name: "Library topic details" });
+  await expect(topicDetail).toBeFocused();
+  await expect(topicDetail.getByRole("heading", { name: "Propose or amend a source" })).toBeVisible();
+  await page.getByRole("complementary", { name: "Library guide" }).screenshot({ path: testInfo.outputPath("library-guide-workspace.png") });
+  if (page.viewportSize()!.width < 992) {
+    await expect(topics).toBeHidden();
+    await topicDetail.getByRole("button", { name: "Back to Library topics" }).click();
+    await expect(proposalTopic).toBeFocused();
+    await proposalTopic.press("Enter");
+  }
+  const acknowledge = topicDetail.getByRole("button", { name: "I already know this" });
   await acknowledge.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100");
