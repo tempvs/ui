@@ -8,10 +8,11 @@ import React, {
 import { Button, Form, Modal } from "react-bootstrap";
 import { useIntl } from "react-intl";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { FaUnlink } from "react-icons/fa";
+import { FaLink, FaPlus, FaUnlink } from "react-icons/fa";
 
 import ConfirmationModal from "../component/ConfirmationModal";
 import DefaultHourglassImage from "../component/DefaultHourglassImage";
+import DismissibleCoachmark from "../component/DismissibleCoachmark";
 import EntityDetailPage from "../component/EntityDetailPage";
 import EditableDescriptionField from "../component/EditableDescriptionField";
 import { formatHistoricalRange } from "../component/HistoricalRangeFilter";
@@ -20,7 +21,6 @@ import InlineEditableText from "../component/InlineEditableText";
 import PlacePickerField from "../component/PlacePickerField";
 import SectionBreadcrumb from "../component/SectionBreadcrumb";
 import PageLayout from "../component/PageLayout";
-import GuideWorkspace from "../onboarding/GuideWorkspace";
 import { isProfileSetupReturnPath, profileSetupPath } from "../onboarding/profileSetupPath";
 import Spinner from "../component/Spinner";
 import StackedImageGallery from "../component/StackedImageGallery";
@@ -42,6 +42,7 @@ import {
 } from "./profileApi";
 import {
   deleteStashItemImage,
+  getGroupItems,
   getLibrarySourcesByIds,
   getStashEntityImages,
   getStashItem,
@@ -68,10 +69,12 @@ import {
 type IdRecord<T> = Record<string, T>;
 type FieldName = "name" | "description";
 type FieldStatusMap = Partial<Record<FieldName, SaveStatus>>;
-type ItemNavigationState = { fromStash?: boolean; initialItemImages?: EntityImage[] };
+type ItemNavigationState = { initialItemImages?: EntityImage[] };
 const NO_INITIAL_ITEM_IMAGES: EntityImage[] = [];
 
 const ALL_SOURCE_TYPES = ["WRITTEN", "GRAPHIC", "ARCHAEOLOGICAL", "OTHER"];
+const LinkIcon = FaLink as React.ComponentType<{ className?: string }>;
+const PlusIcon = FaPlus as React.ComponentType<{ className?: string }>;
 const UnlinkIcon = FaUnlink as React.ComponentType<{ className?: string }>;
 
 function toRecordKey(value: Id) {
@@ -108,31 +111,18 @@ function truncateLabel(value?: string | null, limit = 30) {
   return value.length > limit ? `${value.slice(0, limit - 3)}...` : value;
 }
 
-function describeSourceDateFit(source: LibrarySourceSummary, profile: Profile) {
-  if (!source.from || !source.to) return "This source has no complete date range.";
-  if (!profile.from || !profile.to) return "Set your reenactment profile’s years to compare the dates.";
-
-  const ordinal = ({ year, era }: NonNullable<LibrarySourceSummary["from"]>) => era === "BC" ? 1 - year : year;
-  const [start, end] = [ordinal(source.from), ordinal(source.to)];
-  const [profileStart, profileEnd] = [ordinal(profile.from), ordinal(profile.to)];
-  if (start >= profileStart && end <= profileEnd) return "Within your reenactment profile’s years.";
-  if (end >= profileStart && start <= profileEnd) return "Partly overlaps your reenactment profile’s years.";
-  return "Outside your reenactment profile’s years.";
-}
-
 function StashItemPage() {
   const intl = useIntl();
   const { id, itemId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const navigationState = location.state as ItemNavigationState | null;
-  const itemSearch = new URLSearchParams(location.search);
-  const guidedSourceSetup = itemSearch.get("setup") === "source";
+  const guidedSourceSetup = new URLSearchParams(location.search).get("setup") === "source";
   const startedSourceSetup = useRef<string | null>(null);
   const navigationImages = useMemo(
     () =>
-      navigationState?.initialItemImages || NO_INITIAL_ITEM_IMAGES,
-    [navigationState],
+      (location.state as ItemNavigationState | null)?.initialItemImages ||
+      NO_INITIAL_ITEM_IMAGES,
+    [location.state],
   );
   const [loaded, setLoaded] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -149,6 +139,7 @@ function StashItemPage() {
   const [imageDrafts, setImageDrafts] = useState<IdRecord<string>>({});
   const [imageStatuses, setImageStatuses] = useState<IdRecord<SaveStatus>>({});
   const [sources, setSources] = useState<LibrarySourceSummary[]>([]);
+  const [profileHasLinkedSources, setProfileHasLinkedSources] = useState(true);
   const [sourceImages, setSourceImages] = useState<IdRecord<EntityImage>>({});
   const [currentUserId, setCurrentUserId] = useState<Id | null>(null);
   const [sourceLinkModalVisible, setSourceLinkModalVisible] = useState(false);
@@ -323,6 +314,14 @@ function StashItemPage() {
         setSources(Array.isArray(nextSources) ? nextSources : []);
         setCollectionGroups(nextStash?.groups || []);
 
+        const profileItems = await Promise.all(
+          (nextStash?.groups || []).map((group) => getGroupItems(group.id)),
+        );
+        if (!active) return;
+        setProfileHasLinkedSources(
+          profileItems.flat().some((profileItem) => (profileItem.sources || []).length > 0),
+        );
+
         const nextSourceImages = await getStashEntityImages(
           "source",
           (nextSources || []).map((source) => source.id),
@@ -342,6 +341,7 @@ function StashItemPage() {
         setOwnerUserProfile(null);
         setItemImages([]);
         setSources([]);
+        setProfileHasLinkedSources(true);
         setSourceImages({});
         setCollectionGroups([]);
       } finally {
@@ -636,6 +636,7 @@ function StashItemPage() {
           }
         : linkedItem,
     );
+    setProfileHasLinkedSources(true);
     const returnTo = new URLSearchParams(location.search).get("returnTo");
     if (isProfileSetupReturnPath(returnTo)) {
       navigate(returnTo);
@@ -747,72 +748,6 @@ function StashItemPage() {
   const clubLabel = buildClubProfileLabel(profile, getPeriodLabel);
   const ownerLabel = buildProfileLabel(ownerUserProfile);
 
-  const sourcePickerFilters = (
-      <>
-      <div className="input-group input-group-sm mb-2">
-        <Form.Control
-          aria-label="Find matching library sources"
-          value={sourceSearch.query || ""}
-          onChange={(event) =>
-            setSourceSearch((previousState) => ({
-              ...previousState,
-              query: event.target.value,
-            }))
-          }
-          placeholder={t(
-            "profile.stash.sourceSearchPlaceholder",
-            "Find matching library sources",
-          )}
-        />
-      </div>
-      <div className="d-flex flex-column gap-2">
-        <Form.Select
-          size="sm"
-          aria-label={t(
-            "profile.stash.sourceTypeFilter",
-            "Filter by source type",
-          )}
-          value={sourceTypeFilter}
-          onChange={(event) => {
-            setSourceTypeFilter(event.target.value);
-            resetSourceSearchResults();
-          }}
-        >
-          <option value="">
-            {t("profile.stash.sourceTypeAll", "All source types")}
-          </option>
-          {ALL_SOURCE_TYPES.map((type) => (
-            <option key={type} value={type}>
-              {getTypeLabel(intl, type)}
-            </option>
-          ))}
-        </Form.Select>
-        <PlacePickerField
-          label={t("profile.stash.sourceDiscoveredAt", "Discovered at")}
-          value={sourceDiscoveryPlaceFilter}
-          editable
-          placeholder={t(
-            "profile.stash.sourceDiscoveryPlaceAll",
-            "Any discovery place",
-          )}
-          labelWidth="auto"
-          fieldMaxWidth="100%"
-          className="mb-0"
-          onChange={(place) => {
-            setSourceDiscoveryPlaceFilter(place);
-            resetSourceSearchResults();
-          }}
-        />
-      </div>
-    </>
-  );
-
-  const collectionSearch = new URLSearchParams();
-  if (item.itemGroup?.id) collectionSearch.set("group", item.itemGroup.id);
-  const browseFilter = itemSearch.get("filter");
-  if (browseFilter) collectionSearch.set("filter", browseFilter);
-  const collectionPath = `/stash/${profile.alias || profile.id}?${collectionSearch}`;
-
   return (
     <PageLayout
       header={{
@@ -836,7 +771,7 @@ function StashItemPage() {
               item.itemGroup?.name
                 ? {
                     label: item.itemGroup.name,
-                    to: collectionPath,
+                    to: `/stash/${profile.alias || profile.id}?group=${item.itemGroup.id}`,
                     switcher: {
                       id: "item-collection-switcher",
                       emptyLabel: t(
@@ -878,11 +813,6 @@ function StashItemPage() {
       }}
     >
       <EntityDetailPage className="stash-item-page-shell">
-        {navigationState?.fromStash && (
-          <Button variant="outline-dark" size="sm" className="mb-3 align-self-start" onClick={() => navigate(-1)}>
-            Back to items
-          </Button>
-        )}
         <div className="stash-item-page-hero">
           <div className="stash-item-page-main-image-shell">
             <StackedImageGallery
@@ -976,13 +906,13 @@ function StashItemPage() {
           </div>
         </div>
 
-        <section className="stash-source-list-shell workspace-surface p-3 p-lg-4" aria-labelledby="item-evidence-heading">
+        <section className="stash-source-list-shell">
           <div className="stash-source-list-header">
             <div className="stash-source-list-heading">
-              <h2 id="item-evidence-heading" className="stash-source-list-title">
-                {t("profile.stash.evidenceTitle", "Evidence")}
+              <h2 className="stash-source-list-title">
+                {t("profile.stash.sourcesTitle", "Sources")}
               </h2>
-              {sources.length > 0 && <TextFilterInput
+              <TextFilterInput
                 value={sourceFilter}
                 onChange={setSourceFilter}
                 placeholder={t(
@@ -990,12 +920,24 @@ function StashItemPage() {
                   "Filter sources",
                 )}
                 className="stash-source-filter"
-              />}
+              />
             </div>
             {isEditable && (
-              <Button variant="dark" className="workspace-primary text-nowrap" onClick={() => setSourceLinkModalVisible(true)}>
-                {t("profile.stash.sourceAdd", "Add source")}
-              </Button>
+              <DismissibleCoachmark
+                id={`link-first-source:${profile.id}:v3`}
+                visible={!profileHasLinkedSources}
+                message="Support your items with known sources."
+              >
+                <button
+                  type="button"
+                  className="stash-inline-icon-button"
+                  title={t("profile.stash.sourceAdd", "Add source")}
+                  aria-label={t("profile.stash.sourceAdd", "Add source")}
+                  onClick={() => setSourceLinkModalVisible(true)}
+                >
+                  <PlusIcon />
+                </button>
+              </DismissibleCoachmark>
             )}
           </div>
 
@@ -1098,8 +1040,6 @@ function StashItemPage() {
         show={sourceLinkModalVisible}
         onHide={linkingSource ? undefined : closeSourceLinkModal}
         aria-labelledby="stash-link-sources-title"
-        size="xl"
-        scrollable
         centered
       >
         <Modal.Header closeButton={!linkingSource}>
@@ -1111,53 +1051,120 @@ function StashItemPage() {
           </Modal.Title>
         </Modal.Header>
         <Modal.Body>
+          <div className="input-group input-group-sm mb-2">
+            <Form.Control
+              value={sourceSearch.query || ""}
+              onChange={(event) =>
+                setSourceSearch((previousState) => ({
+                  ...previousState,
+                  query: event.target.value,
+                }))
+              }
+              placeholder={t(
+                "profile.stash.sourceSearchPlaceholder",
+                "Find matching library sources",
+              )}
+            />
+          </div>
+          <div className="d-flex flex-column gap-2 mb-3">
+            <Form.Select
+              size="sm"
+              aria-label={t(
+                "profile.stash.sourceTypeFilter",
+                "Filter by source type",
+              )}
+              value={sourceTypeFilter}
+              onChange={(event) => {
+                setSourceTypeFilter(event.target.value);
+                resetSourceSearchResults();
+              }}
+            >
+              <option value="">
+                {t("profile.stash.sourceTypeAll", "All source types")}
+              </option>
+              {ALL_SOURCE_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {getTypeLabel(intl, type)}
+                </option>
+              ))}
+            </Form.Select>
+            <PlacePickerField
+              label={t("profile.stash.sourceDiscoveredAt", "Discovered at")}
+              value={sourceDiscoveryPlaceFilter}
+              editable
+              placeholder={t(
+                "profile.stash.sourceDiscoveryPlaceAll",
+                "Any discovery place",
+              )}
+              labelWidth="7rem"
+              fieldMaxWidth="100%"
+              className="mb-0"
+              onChange={(place) => {
+                setSourceDiscoveryPlaceFilter(place);
+                resetSourceSearchResults();
+              }}
+            />
+          </div>
           {sourceSearch.error && (
             <div className="small text-danger mb-2">{sourceSearch.error}</div>
           )}
           {sourceLinkError && <p className="small text-danger mb-2" role="alert">{sourceLinkError}</p>}
-          <GuideWorkspace
-            entries={availableSourceResults.map((source) => ({
-              id: source.id,
-              title: source.name || "Unnamed source",
-              summary: getTypeLabel(intl, source.type),
-              source,
-            }))}
-            listLabel="Library source results"
-            detailLabel="Source preview"
-            backLabel="Back to source results"
-            toolbar={sourcePickerFilters}
-            listEmpty={sourceSearch.loading ? <Spinner size="sm" /> : !sourceSearch.error && (
-              <p className="small text-muted mb-0">No matching sources available to link.</p>
+          {sourceSearch.loading && <Spinner size="sm" />}
+          {availableSourceResults.length > 0 && (
+            <div className="d-grid gap-2">
+              {availableSourceResults.map((source) => (
+                <div key={source.id} className="stash-source-result">
+                  <div className="small stash-source-result-copy">
+                    <Link
+                      to={`/library/source/${source.id}`}
+                      className="stash-source-result-name fw-semibold text-decoration-none"
+                    >
+                      {source.name}
+                    </Link>
+                    <div className="text-muted">
+                      {getTypeLabel(intl, source.type)}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="stash-inline-icon-button"
+                    disabled={linkingSource || (item.sources || []).includes(source.id)}
+                    title={t("profile.stash.link", "Link")}
+                    aria-label={`${t("profile.stash.link", "Link")} ${source.name || ""}`.trim()}
+                    onClick={() => {
+                      void handleLinkSource(source.id);
+                    }}
+                  >
+                    <LinkIcon />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          {sourceSearch.nextToken && (
+            <Button
+              size="sm"
+              variant="outline-secondary"
+              disabled={sourceSearch.loading}
+              onClick={() => {
+                void handleSearchSources(sourceSearch.nextToken || undefined);
+              }}
+              className="mt-2"
+            >
+              {t("profile.action.loadMore", "Load more")}
+            </Button>
+          )}
+          {!sourceSearch.loading &&
+            !sourceSearch.error &&
+            availableSourceResults.length === 0 &&
+            !sourceSearch.nextToken && (
+              <div className="small text-muted">
+                {t(
+                  "profile.stash.sourceSearchEmpty",
+                  "No matching sources available to link.",
+                )}
+              </div>
             )}
-            listFooter={sourceSearch.nextToken && (
-              <Button variant="outline-dark" size="sm" disabled={sourceSearch.loading}
-                onClick={() => void handleSearchSources(sourceSearch.nextToken || undefined)}>
-                {t("profile.action.loadMore", "Load more")}
-              </Button>
-            )}
-            renderDetail={({ title, source }) => (
-              <>
-                <header className="workspace-heading"><h2>{title}</h2></header>
-                {source.coverImageId && <RefreshingImage image={{ id: source.coverImageId, resourceType: "source", resourceId: source.id }}
-                  variant="thumbnail" alt="Source cover" className="img-fluid mt-3" style={{ maxHeight: "10rem" }} />}
-                <dl className="workspace-facts mt-3 mb-2">
-                  <dt>Type</dt><dd>{getTypeLabel(intl, source.type)}</dd>
-                  <dt>Source years</dt><dd>{formatHistoricalRange(source.from, source.to)}</dd>
-                  <dt>Profile years</dt><dd>{formatHistoricalRange(profile.from, profile.to)}</dd>
-                  <dt>Date fit</dt><dd>{describeSourceDateFit(source, profile)}</dd>
-                  {source.discoveredAtPlaceName && <><dt>Discovered at</dt><dd>{source.discoveredAtPlaceName}</dd></>}
-                  {source.heldAtPlaceName && <><dt>Held at</dt><dd>{source.heldAtPlaceName}</dd></>}
-                </dl>
-                {source.description && <EditableDescriptionField editable={false} value={source.description} readOnlyValue={source.description} />}
-                <footer className="workspace-actions">
-                  <Link className="btn btn-outline-dark" to={`/library/source/${source.id}`} target="_blank" rel="noreferrer">Open source</Link>
-                  <Button variant="dark" aria-label={`Link ${title}`} disabled={linkingSource} onClick={() => void handleLinkSource(source.id)}>
-                    {linkingSource ? "Linking…" : "Link source"}
-                  </Button>
-                </footer>
-              </>
-            )}
-          />
         </Modal.Body>
       </Modal>
 

@@ -11,7 +11,6 @@ import { Profile } from "../profile/profileTypes";
 import { type Period } from "../util/periods";
 import type { HistoricalYearInput } from "../component/HistoricalRangeFilter";
 import PageLayout from "../component/PageLayout";
-import { formatAppDateTime } from "../i18n/appLocale";
 import { PageColumn, PageColumns } from "../component/PageColumns";
 import SectionBreadcrumb from "../component/SectionBreadcrumb";
 import EventManagers from "./EventManagers";
@@ -38,17 +37,6 @@ import {
   saveEventPrivatePin,
 } from "./eventApi";
 import "./events.css";
-import "../component/workspace.css";
-
-function formatEventTime(value: string, timeZone?: string) {
-  try {
-    return formatAppDateTime(value, {
-      timeZone, timeZoneName: "short", year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
-    });
-  } catch {
-    return formatAppDateTime(value);
-  }
-}
 
 export default function EventPage() {
   const { eventId = "" } = useParams();
@@ -163,10 +151,8 @@ export default function EventPage() {
       active = false;
     };
   }, [restrictedVenueEventId]);
-  const upcomingOccurrences = item?.upcomingOccurrences;
-  const occurrence = upcomingOccurrences?.find((candidate) => candidate.id === item?.applicationOccurrenceId)
-    || upcomingOccurrences?.find((candidate) => candidate.status === "SCHEDULED");
-  const applicationOccurrenceId = occurrence?.id || item?.applicationOccurrenceId || "unscheduled";
+  const occurrence = item?.upcomingOccurrences?.[0];
+  const applicationOccurrenceId = occurrence?.id || "unscheduled";
   const applicantProfiles = useMemo(
     () => ownedProfiles.filter((profile) => profile.type === "CLUB"),
     [ownedProfiles],
@@ -386,12 +372,6 @@ export default function EventPage() {
         <p role="status">Loading event…</p>
       </PageLayout>
     );
-  const recurring = item.schedule.kind === "RECURRING";
-  const startsAt = occurrence?.startsAt || (!recurring ? item.schedule.startsAt : undefined);
-  const endsAt = occurrence?.endsAt || (!recurring ? item.schedule.endsAt : undefined);
-  const timeZone = occurrence?.timeZone || item.schedule.timeZone;
-  const venue = item.venuePlaceName || (item.venueVisibility === "PARTICIPANTS" ? "Shared with approved participants" : "To be announced");
-
   return (
     <PageLayout
       className="events-page event-detail-page"
@@ -403,6 +383,11 @@ export default function EventPage() {
         ),
         rightContent: (
           <div className="event-actions mt-0">
+            {applicantProfiles.length > 0 && (
+              <Button variant="outline-dark" onClick={() => setApplyOpen(true)}>
+                Apply for event
+              </Button>
+            )}
             {ownedProfiles.length > 0 && (
               <Button
                 variant="outline-dark"
@@ -425,25 +410,6 @@ export default function EventPage() {
     >
       {error && <Alert variant="danger">{error}</Alert>}
       <article className="event-detail">
-        <section className="workspace-surface p-3 p-lg-4 mb-3 text-start" aria-labelledby="event-overview-title">
-          <header className="workspace-heading align-items-center mb-3">
-            <h1 className="h3 mb-0" id="event-overview-title">{item.name}</h1>
-            {occurrence?.status === "CANCELLED" && <span className="workspace-status" data-tone="pending">Cancelled</span>}
-          </header>
-          <div className="event-overview-facts">
-            <div>
-              <h2 className="h6 mb-1">{recurring ? "Next occurrence" : "When"}</h2>
-              {startsAt ? <>
-                <time dateTime={startsAt}>{formatEventTime(startsAt, timeZone)}</time>
-                {endsAt && <><span aria-hidden="true"> – </span><time dateTime={endsAt}>{formatEventTime(endsAt, timeZone)}</time></>}
-              </> : <span>To be announced</span>}
-            </div>
-            <div><h2 className="h6 mb-1">Venue</h2><p className="mb-0">{venue}</p></div>
-            {applicantProfiles.length > 0 && (
-              <Button variant="dark" className="workspace-primary" onClick={() => setApplyOpen(true)}>Apply for event</Button>
-            )}
-          </div>
-        </section>
         <PageColumns variant="three" className="event-page-layout">
           <PageColumn>
             <EventPhotoPanel
@@ -467,7 +433,6 @@ export default function EventPage() {
           <PageColumn>
             <EventFieldsPanel
               event={item}
-              showTitle={canManage}
               // Keep every field in its inline-editable DOM while a save is
               // in flight. Toggling this flag made the complete panel switch
               // to a separate read-only rendering path, which changed title
@@ -519,10 +484,50 @@ export default function EventPage() {
             />
           </PageColumn>
         </PageColumns>
+        {/*
+                <ul className="event-occurrences">
+          {formatAppDateTime(item.schedule.startsAt)} –{" "}
+          {formatAppDateTime(item.schedule.endsAt)} (
+          {item.schedule.timeZone})
+        </p>
+        {item.schedule.kind === "RECURRING" && (
+          <p>
+            Repeats every {item.schedule.recurrence?.interval}{" "}
+            {item.schedule.recurrence?.frequency.toLocaleLowerCase()}.
+          </p>
+        )}
+        <h2>Occurrences</h2>
+        <ul className="event-occurrences">
+          {(item.upcomingOccurrences || []).map((occurrence) => (
+            <li key={occurrence.id}>
+              <time>{formatAppDateTime(occurrence.startsAt)}</time>
+              <span>{occurrence.status}</span>
+            </li>
+          ))}
+        </ul>
+        <EventManagers
+          event={item}
+          owner={owner}
+          canManageAdmins={canManageAdmins}
+          ownedProfiles={ownedProfiles}
+          onChange={setItem}
+        />
+        <EventPeoplePanels
+          eventId={item.id}
+          canManage={canManage}
+          revision={peopleRevision}
+          showApprovals={false}
+          onChanged={() => setPeopleRevision((value) => value + 1)}
+        />
+        <PostPanel
+          targetType="EVENT"
+          targetId={item.id}
+          canCreate={canManage}
+        />
+        */}
       </article>
       <Modal
         show={applyOpen}
-        aria-labelledby="event-application-title"
         onHide={() => {
           if (!busy) setApplyOpen(false);
         }}
@@ -530,7 +535,7 @@ export default function EventPage() {
         size="lg"
       >
         <Modal.Header closeButton>
-          <Modal.Title id="event-application-title">Apply for event</Modal.Title>
+          <Modal.Title>Apply for event</Modal.Title>
         </Modal.Header>
         <Modal.Body>
           <EventApplicationActions

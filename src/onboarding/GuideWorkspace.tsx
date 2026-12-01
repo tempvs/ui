@@ -19,8 +19,6 @@ type GuideWorkspaceProps<Entry extends GuideEntry> = {
   recommendedId?: string;
   initialDetailId?: string;
   toolbar?: ReactNode;
-  listFooter?: ReactNode;
-  listEmpty?: ReactNode;
   renderDetail: (entry: Entry, select: (id: string) => void) => ReactNode;
 };
 
@@ -32,8 +30,6 @@ export default function GuideWorkspace<Entry extends GuideEntry>({
   recommendedId,
   initialDetailId,
   toolbar,
-  listFooter,
-  listEmpty,
   renderDetail,
 }: GuideWorkspaceProps<Entry>) {
   const panelId = useId();
@@ -59,15 +55,15 @@ export default function GuideWorkspace<Entry extends GuideEntry>({
     }
   }, [selection]);
 
-  if (!selected && !listEmpty && !toolbar && !listFooter) return null;
+  if (!selected) return null;
 
   const select = (id: string) => setSelection({ id, detailOpen: true });
 
   return (
-    <div className={`workspace-split guide-workspace${selected ? "" : " workspace-split--empty"}`} data-detail-open={Boolean(selected && selection?.detailOpen)}>
+    <div className="workspace-split guide-workspace" data-detail-open={selection?.detailOpen ?? false}>
       <section className="workspace-surface workspace-index" aria-label={listLabel} ref={list} tabIndex={-1}>
         {toolbar && <div className="workspace-toolbar">{toolbar}</div>}
-        {selected ? <ul className="workspace-list list-unstyled mb-0">
+        <ul className="workspace-list list-unstyled mb-0">
           {entries.map((entry) => (
             <li key={entry.id}>
               <button
@@ -83,17 +79,16 @@ export default function GuideWorkspace<Entry extends GuideEntry>({
               </button>
             </li>
           ))}
-        </ul> : listEmpty && <div className="p-3">{listEmpty}</div>}
-        {listFooter && <div className="workspace-list-footer">{listFooter}</div>}
+        </ul>
       </section>
-      {selected && <section className="workspace-surface workspace-detail guide-workspace-detail" id={panelId} aria-label={detailLabel} ref={panel} tabIndex={-1}>
+      <section className="workspace-surface workspace-detail guide-workspace-detail" id={panelId} aria-label={detailLabel} ref={panel} tabIndex={-1}>
         <div className="workspace-back">
           <button type="button" className="btn btn-outline-dark btn-sm" onClick={() => setSelection({ id: selected.id, detailOpen: false })}>
             <span aria-hidden="true">← </span>{backLabel}
           </button>
         </div>
         {renderDetail(selected, select)}
-      </section>}
+      </section>
     </div>
   );
 }

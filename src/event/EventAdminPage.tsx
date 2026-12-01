@@ -203,7 +203,6 @@ export default function EventAdminPage() {
                 revision={revision}
                 showPeople={false}
                 showApprovals
-                occurrences={[...(event.upcomingOccurrences || []), ...(event.cancelledOccurrences || [])]}
                 onChanged={() => setRevision((value) => value + 1)}
               />
             </>

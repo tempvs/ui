@@ -1,21 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Button, Modal } from 'react-bootstrap';
-import { FaUserMinus } from 'react-icons/fa';
-import { Link } from 'react-router-dom';
+import { FaCheck, FaTimes, FaUserMinus } from 'react-icons/fa';
 import ConfirmationModal from '../component/ConfirmationModal';
-import TextFilterInput from '../component/TextFilterInput';
-import { formatAppDateTime } from '../i18n/appLocale';
-import GuideWorkspace from '../onboarding/GuideWorkspace';
 import { Club, getClub } from '../club/clubApi';
 import ProfileCollectionPanel from '../profile/components/ProfileCollectionPanel';
-import ProfileThumbnailLink from '../profile/components/ProfileThumbnailLink';
 import { buildProfileLabel } from '../profile/currentProfile';
 import { fetchProfileById } from '../profile/profileApi';
 import { Profile } from '../profile/profileTypes';
 import {
   decideEventApplication,
   EventApplication,
-  EventOccurrence,
   getEventApplications,
   getEventFollowers,
   getEventParticipants,
@@ -33,21 +27,21 @@ type Props = {
   showApprovals?: boolean;
   showFollowers?: boolean;
   showParticipants?: boolean;
-  occurrences?: EventOccurrence[];
 };
 type Removal = { kind: 'follower'; profile: Profile } | { kind: 'participant'; profile: Profile; application: EventApplication };
 type ClubRemoval = { club: Club; applications: EventApplication[] };
 const RemoveIcon = FaUserMinus as React.ComponentType<{ 'aria-hidden'?: string }>;
+const ApproveIcon = FaCheck as React.ComponentType<{ 'aria-hidden'?: string }>;
+const RejectIcon = FaTimes as React.ComponentType<{ 'aria-hidden'?: string }>;
 
 function loadProfile(profileId: string): Promise<Profile | null> {
   return new Promise(resolve => fetchProfileById(profileId, { onSuccess: resolve, onMissing: () => resolve(null), onError: () => resolve(null) }));
 }
 
-export default function EventPeoplePanels({ eventId, canManage, revision, onChanged, showPeople = true, showApprovals = true, showFollowers = showPeople, showParticipants = showPeople, occurrences }: Props) {
+export default function EventPeoplePanels({ eventId, canManage, revision, onChanged, showPeople = true, showApprovals = true, showFollowers = showPeople, showParticipants = showPeople }: Props) {
   const [followers, setFollowers] = useState<Profile[]>([]);
   const [participantApplications, setParticipantApplications] = useState<EventApplication[]>([]);
   const [pending, setPending] = useState<EventApplication[]>([]);
-  const [applicationFilter, setApplicationFilter] = useState('');
   const [profilesById, setProfilesById] = useState<Record<string, Profile>>({});
   const [clubsById, setClubsById] = useState<Record<string, Club>>({});
   const [loading, setLoading] = useState(true);
@@ -93,7 +87,6 @@ export default function EventPeoplePanels({ eventId, canManage, revision, onChan
     setBusy(true); setError('');
     try {
       await decideEventApplication(eventId, application.id, decision);
-      setPending(current => current.filter(candidate => candidate.id !== application.id));
       onChanged();
     } catch (caught) { setError((caught as Error).message); }
     finally { setBusy(false); }
@@ -118,65 +111,13 @@ export default function EventPeoplePanels({ eventId, canManage, revision, onChan
     finally { setBusy(false); }
   };
 
-  const query = applicationFilter.trim().toLocaleLowerCase();
-  const applicationEntries = pending.map(application => {
-    const profile = application.profileId ? profilesById[String(application.profileId)] : undefined;
-    const club = application.clubId ? clubsById[String(application.clubId)] : undefined;
-    const title = application.applicantType === 'CLUB'
-      ? club?.name || 'Club unavailable'
-      : profile ? buildProfileLabel(profile) : 'Profile unavailable';
-    const summary = application.applicantType === 'CLUB' ? 'Club application' : club?.name || 'Individual application';
-    return {
-      id: application.id,
-      title,
-      summary,
-      status: { label: 'Pending', tone: 'pending' as const },
-      application,
-      profile,
-      club,
-    };
-  }).filter(entry => `${entry.title} ${entry.summary}`.toLocaleLowerCase().includes(query));
-
   return <div className="event-people-panels">
     {error && <Alert variant="danger">{error}</Alert>}
     <div className="event-people-grid">
       {showFollowers && <ProfileCollectionPanel title="Followers" profiles={followers} filterPlaceholder="Filter followers" emptyText="No followers yet." loading={loading} renderActions={profile => canManage ? <Button size="sm" variant="outline-danger" aria-label="Remove follower" title="Remove follower" onClick={() => setRemoval({ kind: 'follower', profile })}><RemoveIcon aria-hidden="true" /></Button> : null} />}
       {showParticipants && <EventParticipationCollectionPanel title="Members" applications={participantApplications} profilesById={profilesById} clubsById={clubsById} filterPlaceholder="Filter members" emptyText="No approved members yet." loading={loading} renderActions={(application, profile) => canManage ? <Button size="sm" variant="outline-danger" aria-label="Remove member" title="Remove member" onClick={() => setRemoval({ kind: 'participant', profile, application })}><RemoveIcon aria-hidden="true" /></Button> : null} renderClubActions={canManage ? (club, applications) => <Button className="club-icon-action" size="sm" variant="outline-danger" aria-label="Remove club participation" title="Remove club participation" onClick={() => setClubRemoval({ club, applications })}><RemoveIcon aria-hidden="true" /></Button> : undefined} />}
+      {showApprovals && canManage && <EventParticipationCollectionPanel title="Participation applications" applications={pending} profilesById={profilesById} clubsById={clubsById} filterPlaceholder="Filter applications" emptyText="No applications are waiting for event approval." loading={loading} renderActions={application => <div className="event-review-actions"><Button size="sm" variant="outline-success" disabled={busy} aria-label="Approve application" onClick={() => void decide(application, 'approve')}><ApproveIcon aria-hidden="true" /></Button><Button size="sm" variant="outline-danger" disabled={busy} aria-label="Reject application" onClick={() => void decide(application, 'reject')}><RejectIcon aria-hidden="true" /></Button></div>} />}
     </div>
-    {showApprovals && canManage && <section className="club-panel" aria-labelledby="event-review-title">
-      <div className="workspace-heading align-items-center mb-3">
-        <h2 id="event-review-title" className="h5 mb-0">Participation applications</h2>
-        {pending.length > 0 && <TextFilterInput value={applicationFilter} onChange={setApplicationFilter} placeholder="Filter applications" ariaLabel="Filter applications" />}
-      </div>
-      {loading && <p role="status">Loading applications…</p>}
-      {!loading && !error && applicationEntries.length === 0 && (
-        <p className="text-muted mb-0">{pending.length ? 'No applications match this filter.' : 'No applications are waiting for event approval.'}</p>
-      )}
-      {applicationEntries.length > 0 && <GuideWorkspace
-        key={eventId}
-        entries={applicationEntries}
-        listLabel="Applications to review"
-        detailLabel="Event application details"
-        backLabel="Back to applications"
-        renderDetail={({ title, summary, application, profile, club }) => {
-          const occurrence = occurrences?.find(candidate => candidate.id === application.occurrenceId);
-          return <>
-            <header className="workspace-heading"><h3>{title}</h3><span className="workspace-status" data-tone="pending">Pending</span></header>
-            <p className="mt-3 mb-2">{summary}</p>
-            {profile && <ProfileThumbnailLink profile={profile} />}
-            {club && <Link className="d-block mt-2" to={`/clubs/${club.alias || club.id}`}>{club.name}</Link>}
-            <dl className="mt-3 mb-0">
-              <dt>Event date</dt><dd>{occurrence ? formatAppDateTime(occurrence.startsAt) : 'Date unavailable'}</dd>
-              {application.applicantType === 'CLUB' && <><dt>Attendees</dt><dd>{application.attendees?.length || 0}</dd></>}
-            </dl>
-            <footer className="workspace-actions">
-              <Button variant="outline-danger" disabled={busy || loading} onClick={() => void decide(application, 'reject')}>Reject application</Button>
-              <Button variant="dark" disabled={busy || loading} onClick={() => void decide(application, 'approve')}>Approve application</Button>
-            </footer>
-          </>;
-        }}
-      />}
-    </section>}
     <ConfirmationModal show={removal != null} title={removal?.kind === 'follower' ? 'Remove follower' : 'Remove member'} message={removal ? <>Remove <strong>{buildProfileLabel(removal.profile)}</strong> from this event?</> : ''} confirmLabel="Remove" busy={busy} onHide={() => { if (!busy) setRemoval(null); }} onConfirm={() => void confirmRemoval()} />
     <Modal show={clubRemoval != null} onHide={() => { if (!busy) setClubRemoval(null); }} centered>
       <Modal.Header closeButton={!busy}><Modal.Title>Remove club participation</Modal.Title></Modal.Header>

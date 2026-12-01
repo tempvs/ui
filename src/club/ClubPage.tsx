@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from "react";
 import { Alert, Button, Modal } from "react-bootstrap";
 import { useIntl } from "react-intl";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import "../component/workspace.css";
 import ConfirmationModal from "../component/ConfirmationModal";
 import EntityDetailPage from "../component/EntityDetailPage";
 import { SaveStatus } from "../component/EditableFieldRow";
@@ -710,8 +709,6 @@ export default function ClubPage() {
   const allClubProfilesAreMembers =
     ownedClubProfiles.length > 0 &&
     ownedClubProfiles.every(isClubProfileMember);
-  const hasMembership = Boolean(memberProfile || ownedClubProfiles.some(isClubProfileMember));
-  const hasPendingRequest = pendingMembershipProfileIds.size > 0;
   const viewerUserId = currentUserId == null ? null : String(currentUserId);
   // The API remains the authority for mutations. This client-side fallback
   // keeps the management controls available when a cached/public club read
@@ -737,20 +734,18 @@ export default function ClubPage() {
           />
         ),
         rightContent: club ? (
-          <div className="d-flex gap-2 flex-wrap align-items-center justify-content-end">
+          <div className="d-flex gap-2 flex-wrap justify-content-end">
             {currentUserId != null && (
               <>
-                {hasMembership && <span className="workspace-status" data-tone="positive">{t("membershipActive", "Member")}</span>}
-                {hasPendingRequest && <span className="workspace-status" data-tone="pending">{t("membershipPending", "Request pending")}</span>}
                 <Button
                   variant={
-                    hasPendingRequest || allClubProfilesAreMembers || memberProfile
+                    allClubProfilesAreMembers || memberProfile
                       ? "outline-secondary"
                       : "outline-dark"
                   }
                   disabled={unavailable}
                   aria-label={
-                    !hasPendingRequest && memberProfile
+                    memberProfile
                       ? t("leaveClubAction", "Leave this club")
                       : undefined
                   }
@@ -764,9 +759,7 @@ export default function ClubPage() {
                     }
                   }}
                 >
-                  {hasPendingRequest
-                    ? t("viewMembershipRequests", "Manage membership")
-                    : allClubProfilesAreMembers || memberProfile
+                  {allClubProfilesAreMembers || memberProfile
                     ? t("leave", "Leave club")
                     : t("applyForMembership", "Apply for membership")}
                 </Button>

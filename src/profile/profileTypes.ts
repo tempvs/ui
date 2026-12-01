@@ -218,9 +218,6 @@ export type LibrarySourceSummary = {
   period?: string | null;
   from?: { year: number; era: "BC" | "AD" } | null;
   to?: { year: number; era: "BC" | "AD" } | null;
-  discoveredAtPlaceName?: string | null;
-  heldAtPlaceName?: string | null;
-  coverImageId?: string | null;
 };
 
 export type EntityImage = GalleryImage & {

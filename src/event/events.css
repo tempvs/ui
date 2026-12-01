@@ -539,16 +539,3 @@
     grid-template-columns: 1fr;
   }
 }
-.event-overview-facts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 0.85rem 1.5rem;
-}
-
-.event-overview-facts .btn { margin-inline-start: auto; }
-
-@media (max-width: 575.98px) {
-  .event-overview-facts { align-items: stretch; flex-direction: column; }
-  .event-overview-facts .btn { align-self: start; margin-inline-start: 0; }
-}

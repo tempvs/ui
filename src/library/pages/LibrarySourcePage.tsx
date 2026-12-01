@@ -15,7 +15,7 @@ import EntityDetailPage from "../../component/EntityDetailPage";
 import StackedImageGallery from "../../component/StackedImageGallery";
 import Spinner from "../../component/Spinner";
 import TextFilterInput from "../../component/TextFilterInput";
-import { formatHistoricalRange } from "../../component/HistoricalRangeFilter";
+import EditableHistoricalRangeField from "../../component/EditableHistoricalRangeField";
 import PlacePickerField from "../../component/PlacePickerField";
 import {
   getSource,
@@ -43,7 +43,6 @@ import { Profile } from "../../profile/profileTypes";
 import PostPanel from "../../post/PostPanel";
 import SourceChangeLogDiffModal from "../components/SourceChangeLogDiffModal";
 import { loadSourceRelatedMapContent } from "../../map/ownedMapContent";
-import "../../component/workspace.css";
 
 const EMPTY_APPROVED_IMAGES: LibrarySourceImage[] = [];
 const EMPTY_APPROVED_IMAGE_OPERATIONS: SourceImageOperation[] = [];
@@ -376,165 +375,189 @@ export default function LibrarySourcePage() {
       }}
     >
       <EntityDetailPage>
-        <section className="workspace-surface p-3 p-lg-4 mb-3 text-start" aria-labelledby="source-overview-title">
-          <header className="workspace-heading mb-3">
-            <h1 className="h3 mb-0" id="source-overview-title">{source.name || "Source"}</h1>
-          </header>
-          <PageColumns variant="two" className="library-source-columns">
-            <PageColumn className="library-source-details">
-              <div className="stash-source-copy stash-item-display-copy text-start">
-                <section aria-label="Source facts" className="library-source-facts mb-3">
-                  <dl className="workspace-facts mb-3">
-                    <dt>Type</dt><dd>{formatSourceType(source.type)}</dd>
-                    <dt>Years</dt><dd>{formatHistoricalRange(source.from, source.to)}</dd>
-                  </dl>
-                  <PlacePickerField
-                    label="Discovered at"
-                    value={source.discoveredAtPlaceId && source.discoveredAtPlaceName ? {
-                      id: source.discoveredAtPlaceId, canonicalName: source.discoveredAtPlaceName,
-                    } : null}
-                    readOnlyLabel={source.discoveredAtPlaceName}
-                    editable={false}
-                    onChange={() => undefined}
-                    loadRelatedMapContent={() => loadSourceRelatedMapContent(source, cover)}
-                    relatedMapScope={{ type: "SOURCE", id: source.id }}
-                  />
-                  <PlacePickerField
-                    label="Held at"
-                    value={source.heldAtPlaceId && source.heldAtPlaceName ? {
-                      id: source.heldAtPlaceId, canonicalName: source.heldAtPlaceName,
-                    } : null}
-                    readOnlyLabel={source.heldAtPlaceName}
-                    editable={false}
-                    onChange={() => undefined}
-                    className="mb-0"
-                    loadRelatedMapContent={() => loadSourceRelatedMapContent(source, cover)}
-                    relatedMapScope={{ type: "SOURCE", id: source.id }}
-                  />
-                </section>
-                <EditableDescriptionField
-                  editable={false}
-                  value={sourceDescription}
-                  onValueChange={() => undefined}
-                  onBlur={() => undefined}
-                  readOnlyValue={sourceDescriptionDisplay}
-                  className="mt-1"
-                  textClassName="stash-item-description"
-                  placeholderDisplay={sourceDescriptionMissing}
-                  placeholder="No description"
-                  rows={5}
-                  savingTitle="Saving"
-                  errorTitle="Save failed"
-                />
-              </div>
-            </PageColumn>
-            <PageColumn className="library-source-images">
-              <h2 className="stash-subheading mb-2">Cover</h2>
-              <StackedImageGallery
-                key={`cover-${source.id}`}
-                mode="single"
-                images={cover ? [cover] : []}
-                title="Source cover"
-                emptyText="No source cover yet."
-                previewStyle={{ maxHeight: "24rem", objectFit: "contain" }}
-                wrapperClassName="source-image-gallery"
-              />
-              <div className="d-flex align-items-center justify-content-between gap-2 mt-4 mb-2">
-                <h2 className="stash-subheading mb-0">Photo album</h2>
-                {canEdit && (
-                  <Link to={`/library/source/${source.id}/edit`}>
-                    Edit album photos
-                  </Link>
-                )}
-              </div>
-              <StackedImageGallery
-                key={`album-${source.id}`}
-                images={albumImages}
-                title="Source photo album"
-                editable={canEdit}
-                editableDescription={false}
-                onAddImage={() => navigate(`/library/source/${source.id}/edit`)}
-                emptyText="No photos in this album yet."
-                previewSize="compact"
-                wrapperClassName="source-image-gallery"
-                renderImageControls={(image) => (
-                  <div className="px-3 pt-2">
-                    {image.id === source.coverImageId ? (
-                      <span role="status">Current cover</span>
-                    ) : canEdit ? (
-                      <button
-                        type="button"
-                        className="btn btn-outline-dark btn-sm"
-                        disabled={coverSaving}
-                        onClick={() => void setCover(String(image.id))}
-                      >
-                        {coverSaving ? "Saving cover…" : "Set as cover"}
-                      </button>
-                    ) : null}
-                    {coverError && (
-                      <p role="alert" className="text-danger mt-2">{coverError}</p>
-                    )}
-                  </div>
-                )}
-              />
-            </PageColumn>
-          </PageColumns>
-        </section>
-        <PageColumns variant="two">
-          <PageColumn>
-            <PostPanel
-              targetType="SOURCE"
-              targetId={source.id}
-              canCreate={canContribute(userInfo)}
+        <PageColumns variant="two" className="library-source-columns">
+        <PageColumn className="library-source-details">
+          <div className="stash-source-copy stash-item-display-copy text-start">
+            <div className="stash-item-title">{source.name}</div>
+            <EditableDescriptionField
+              editable={false}
+              value={sourceDescription}
+              onValueChange={() => undefined}
+              onBlur={() => undefined}
+              readOnlyValue={sourceDescriptionDisplay}
+              className="mt-1"
+              textClassName="stash-item-description"
+              placeholderDisplay={sourceDescriptionMissing}
+              placeholder="No description"
+              rows={5}
+              savingTitle="Saving"
+              errorTitle="Save failed"
             />
-          </PageColumn>
-          <PageColumn>
-            <details
-              className="source-profile-links"
-              aria-label="Profiles using this source"
-            >
-              <summary className="source-profile-links-heading stash-subheading mb-0 source-collapsible-summary">
-                  Profiles using this source
-              </summary>
-              <div className="mt-2">
-                <TextFilterInput
-                  value={profileFilter}
-                  onChange={setProfileFilter}
-                  placeholder="Filter profiles"
-                  className="source-profile-filter"
-                />
-                {!sourceProfilesLoaded && (
-                  <p className="text-muted mt-2 mb-0">Loading profiles...</p>
-                )}
-                {sourceProfilesError && (
-                  <p className="text-danger mt-2 mb-0">{sourceProfilesError}</p>
-                )}
-                {sourceProfilesLoaded &&
-                  !sourceProfilesError &&
-                  sourceProfiles.length === 0 && (
-                    <p className="text-muted mt-2 mb-0">
-                      No profiles use this source yet.
-                    </p>
-                  )}
-                {sourceProfilesLoaded &&
-                  !sourceProfilesError &&
-                  sourceProfiles.length > 0 &&
-                  filteredSourceProfiles.length === 0 && (
-                    <p className="text-muted mt-2 mb-0">
-                      No profiles match this filter.
-                    </p>
-                  )}
-                {sourceProfilesLoaded &&
-                  !sourceProfilesError &&
-                  filteredSourceProfiles.length > 0 && (
-                    <ProfileList
-                      profiles={filteredSourceProfiles}
-                      className="source-profile-list"
-                    />
-                  )}
+            <div className="mt-3 text-start">
+              <div className="d-flex align-items-baseline gap-2 mb-2">
+                <span className="editable-field-row-label">Type</span>
+                <span>{formatSourceType(source.type)}</span>
               </div>
-            </details>
-          </PageColumn>
+              <EditableHistoricalRangeField
+                label="Years"
+                editable={false}
+                from={{
+                  year: source.from ? String(source.from.year) : "",
+                  era: source.from?.era || "AD",
+                }}
+                to={{
+                  year: source.to ? String(source.to.year) : "",
+                  era: source.to?.era || "AD",
+                }}
+                onFromChange={() => undefined}
+                onToChange={() => undefined}
+                onBlur={() => undefined}
+              />
+              <PlacePickerField
+                label="Discovered at"
+                value={
+                  source.discoveredAtPlaceId && source.discoveredAtPlaceName
+                    ? {
+                        id: source.discoveredAtPlaceId,
+                        canonicalName: source.discoveredAtPlaceName,
+                      }
+                    : null
+                }
+                readOnlyLabel={source.discoveredAtPlaceName}
+                editable={false}
+                onChange={() => undefined}
+                className="mt-2 mb-0"
+                loadRelatedMapContent={() =>
+                  loadSourceRelatedMapContent(source, cover)
+                }
+                relatedMapScope={{ type: "SOURCE", id: source.id }}
+              />
+              <PlacePickerField
+                label="Held at"
+                value={
+                  source.heldAtPlaceId && source.heldAtPlaceName
+                    ? {
+                        id: source.heldAtPlaceId,
+                        canonicalName: source.heldAtPlaceName,
+                      }
+                    : null
+                }
+                readOnlyLabel={source.heldAtPlaceName}
+                editable={false}
+                onChange={() => undefined}
+                className="mt-2 mb-0"
+                loadRelatedMapContent={() =>
+                  loadSourceRelatedMapContent(source, cover)
+                }
+                relatedMapScope={{ type: "SOURCE", id: source.id }}
+              />
+            </div>
+          </div>
+        </PageColumn>
+        <PageColumn className="library-source-images">
+          <h2 className="stash-subheading mb-2">Cover</h2>
+          <StackedImageGallery
+            key={`cover-${source.id}`}
+            mode="single"
+            images={cover ? [cover] : []}
+            title="Source cover"
+            emptyText="No source cover yet."
+            previewStyle={{ maxHeight: "24rem", objectFit: "contain" }}
+            wrapperClassName="source-image-gallery"
+          />
+          <div className="d-flex align-items-center justify-content-between gap-2 mt-4 mb-2">
+            <h2 className="stash-subheading mb-0">Photo album</h2>
+            {canEdit && (
+              <Link to={`/library/source/${source.id}/edit`}>
+                Edit album photos
+              </Link>
+            )}
+          </div>
+          <StackedImageGallery
+            key={`album-${source.id}`}
+            images={albumImages}
+            title="Source photo album"
+            editable={canEdit}
+            editableDescription={false}
+            onAddImage={() => navigate(`/library/source/${source.id}/edit`)}
+            emptyText="No photos in this album yet."
+            previewSize="compact"
+            wrapperClassName="source-image-gallery"
+            renderImageControls={(image) => (
+              <div className="px-3 pt-2">
+                {image.id === source.coverImageId ? (
+                  <span role="status">Current cover</span>
+                ) : canEdit ? (
+                  <button
+                    type="button"
+                    className="btn btn-outline-dark btn-sm"
+                    disabled={coverSaving}
+                    onClick={() => void setCover(String(image.id))}
+                  >
+                    {coverSaving ? "Saving cover…" : "Set as cover"}
+                  </button>
+                ) : null}
+                {coverError && (
+                  <p role="alert" className="text-danger mt-2">{coverError}</p>
+                )}
+              </div>
+            )}
+          />
+        </PageColumn>
+        <PageColumn className="library-source-posts">
+          <PostPanel
+            targetType="SOURCE"
+            targetId={source.id}
+            canCreate={canContribute(userInfo)}
+          />
+        </PageColumn>
+        <PageColumn className="library-source-profiles">
+          <details
+            className="source-profile-links"
+            aria-label="Profiles using this source"
+          >
+            <summary className="source-profile-links-heading stash-subheading mb-0 source-collapsible-summary">
+                Profiles using this source
+            </summary>
+            <div className="mt-2">
+              <TextFilterInput
+                value={profileFilter}
+                onChange={setProfileFilter}
+                placeholder="Filter profiles"
+                className="source-profile-filter"
+              />
+              {!sourceProfilesLoaded && (
+                <p className="text-muted mt-2 mb-0">Loading profiles...</p>
+              )}
+              {sourceProfilesError && (
+                <p className="text-danger mt-2 mb-0">{sourceProfilesError}</p>
+              )}
+              {sourceProfilesLoaded &&
+                !sourceProfilesError &&
+                sourceProfiles.length === 0 && (
+                  <p className="text-muted mt-2 mb-0">
+                    No profiles use this source yet.
+                  </p>
+                )}
+              {sourceProfilesLoaded &&
+                !sourceProfilesError &&
+                sourceProfiles.length > 0 &&
+                filteredSourceProfiles.length === 0 && (
+                  <p className="text-muted mt-2 mb-0">
+                    No profiles match this filter.
+                  </p>
+                )}
+              {sourceProfilesLoaded &&
+                !sourceProfilesError &&
+                filteredSourceProfiles.length > 0 && (
+                  <ProfileList
+                    profiles={filteredSourceProfiles}
+                    className="source-profile-list"
+                  />
+                )}
+            </div>
+          </details>
+        </PageColumn>
         </PageColumns>
       </EntityDetailPage>
 

@@ -25,8 +25,8 @@ export function appLocaleMessages(locale: AppLocale) {
 }
 
 /** Use the selected app locale rather than the operating system locale. */
-export function formatAppDateTime(value: string | number | Date, options?: Intl.DateTimeFormatOptions): string {
-  return new Date(value).toLocaleString(DEFAULT_APP_LOCALE, options);
+export function formatAppDateTime(value: string | number | Date): string {
+  return new Date(value).toLocaleString(DEFAULT_APP_LOCALE);
 }
 
 /** Use this for date-only values such as a search result's date. */
