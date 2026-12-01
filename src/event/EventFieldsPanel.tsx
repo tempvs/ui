@@ -34,6 +34,7 @@ export type EventField =
   | "historicalSite";
 
 type Props = {
+  showTitle?: boolean;
   event: TempvsEvent;
   editable: boolean;
   statuses: Partial<Record<EventField, SaveStatus>>;
@@ -64,6 +65,7 @@ function displayDateTime(iso?: string) {
 /** Event metadata uses the same inline-on-click, save-on-blur fields as clubs. */
 export default function EventFieldsPanel({
   event,
+  showTitle = true,
   editable,
   statuses,
   onChange,
@@ -78,7 +80,7 @@ export default function EventFieldsPanel({
   const recurrence = event.schedule.recurrence;
   return (
     <section className="club-panel event-info-panel">
-      <InlineEditableText
+      {showTitle && <InlineEditableText
         editable={editable}
         value={event.name}
         readOnlyValue={event.name}
@@ -87,7 +89,7 @@ export default function EventFieldsPanel({
         status={statuses.name}
         textClassName="event-info-title"
         className="event-info-title-field mb-3"
-      />
+      />}
       <EditableDescriptionField
         label="Description"
         editable={editable}

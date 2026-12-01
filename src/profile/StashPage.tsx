@@ -124,6 +124,7 @@ function StashPage() {
       }
       const params = new URLSearchParams(searchParams);
       params.set("group", String(group.id));
+      if (requestedGroupId) params.delete("filter");
       navigate(`/stash/${profile.alias || profile.id}?${params}`, {
         replace: true,
       });

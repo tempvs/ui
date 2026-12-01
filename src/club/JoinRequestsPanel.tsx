@@ -3,9 +3,11 @@ import { Alert, Button } from 'react-bootstrap';
 import { useIntl } from 'react-intl';
 import { Id } from '../profile/profileTypes';
 import { buildProfileLabel } from '../profile/currentProfile';
-import ProfileList from '../profile/components/ProfileList';
+import ProfileThumbnailLink from '../profile/components/ProfileThumbnailLink';
 import TextFilterInput from '../component/TextFilterInput';
-import { ThumbnailListViewport } from '../component/ThumbnailList';
+import { formatAppDate } from '../i18n/appLocale';
+import GuideWorkspace from '../onboarding/GuideWorkspace';
+import { getPeriodLabel } from '../util/periods';
 import { decideJoinRequest, getJoinRequests, JoinRequest } from './clubApi';
 
 export default function JoinRequestsPanel({ clubId, onDecision }: {
@@ -64,7 +66,11 @@ export default function JoinRequestsPanel({ clubId, onDecision }: {
     if (!query) return requests;
     return requests.filter(request => request.profile != null && buildProfileLabel(request.profile).toLocaleLowerCase().includes(query));
   }, [filter, requests]);
-  const visibleProfiles = visibleRequests.flatMap(request => request.profile ? [request.profile] : []);
+  const loadMoreButton = hasMore && (
+    <Button size="sm" variant="outline-dark" disabled={loading || busy} onClick={() => loadMore.current()}>
+      {t('loadMoreRequests', 'Load more requests')}
+    </Button>
+  );
 
   return <section className="club-panel">
     <div className="club-list-heading"><h2>{t('joinRequests', 'Join requests')}</h2>
@@ -76,17 +82,32 @@ export default function JoinRequestsPanel({ clubId, onDecision }: {
     {error && <Alert variant="danger">{error} <Button variant="link" onClick={() => loadMore.current()}>{t('retry', 'Retry')}</Button></Alert>}
     {!loading && !error && requests.length === 0 && <p>{t('noRequests', 'No pending join requests.')}</p>}
     {!loading && !error && requests.length > 0 && visibleRequests.length === 0 && <p>{t('noMatchingRequests', 'No requests match this filter.')}</p>}
-    {requests.length > 0 && <ThumbnailListViewport key={filter} items={visibleProfiles} label={t('joinRequests', 'Join requests')}
-      loading={loading} onReachEnd={hasMore && !loading && !error ? () => loadMore.current() : undefined}
-      renderItems={profiles => <ProfileList profiles={profiles} showPeriod className="club-member-list" renderActions={profile => {
-        const request = visibleRequests.find(candidate => String(candidate.profile?.id) === String(profile.id));
-        if (!request) return null;
-        return <div className="club-actions">
-          <Button size="sm" variant="outline-success" disabled={busy} onClick={() => decide(request, 'accept')}>{t('accept', 'Accept')}</Button>
-          <Button size="sm" variant="outline-danger" disabled={busy} onClick={() => decide(request, 'reject')}>{t('reject', 'Reject')}</Button>
-        </div>;
-      }} />} />}
-    {visibleRequests.filter(request => !request.profile).map(request => <p key={request.id}>{t('unavailableProfile', 'Profile no longer available')}</p>)}
+    {visibleRequests.length > 0 ? <GuideWorkspace
+      key={String(clubId)}
+      entries={visibleRequests.map(request => ({
+        id: String(request.id),
+        title: request.profile ? buildProfileLabel(request.profile) : t('unavailableProfile', 'Profile no longer available'),
+        summary: request.profile?.period ? getPeriodLabel(intl, request.profile.period) : undefined,
+        status: { label: t('requestPending', 'Pending'), tone: 'pending' },
+        request,
+      }))}
+      listLabel={t('joinRequests', 'Join requests')}
+      detailLabel={t('joinRequestDetails', 'Membership request details')}
+      backLabel={t('backToJoinRequests', 'Back to join requests')}
+      listFooter={loadMoreButton}
+      renderDetail={({ title, request, status, summary }) => <>
+        <header className="workspace-heading"><h3>{title}</h3><span className="workspace-status" data-tone={status.tone}>{status.label}</span></header>
+        {request.profile && <div className="mt-3"><ProfileThumbnailLink profile={request.profile} /></div>}
+        {summary && <p className="mt-2 mb-0">{summary}</p>}
+        {Number.isFinite(Date.parse(request.requestedDate)) && (
+          <p className="mt-2 mb-0">{intl.formatMessage({ id: 'clubs.membershipRequestedOn', defaultMessage: 'Requested {date}' }, { date: formatAppDate(request.requestedDate) })}</p>
+        )}
+        {request.profile && <footer className="workspace-actions">
+          <Button variant="outline-danger" disabled={busy || loading} onClick={() => void decide(request, 'reject')}>{t('reject', 'Reject')}</Button>
+          <Button variant="dark" disabled={busy || loading} onClick={() => void decide(request, 'accept')}>{t('accept', 'Accept')}</Button>
+        </footer>}
+      </>}
+    /> : loadMoreButton}
     {loading && <p role="status">{t('loadingRequests', 'Loading requests…')}</p>}
   </section>;
 }

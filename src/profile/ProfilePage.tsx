@@ -34,6 +34,8 @@ import PostPanel from "../post/PostPanel";
 import { hasStagedMapAttachmentForTarget } from "../map/pendingMapAttachment";
 import { safeReturnPath } from "../auth/returnPath";
 import { isProfileSetupReturnPath, profileSetupPath } from "../onboarding/profileSetupPath";
+import { formatHistoricalRange } from "../component/HistoricalRangeFilter";
+import "../component/workspace.css";
 import {
   createClubProfile,
   createUserProfile,
@@ -1637,6 +1639,10 @@ class ProfilePage extends Component<ProfilePageProps, ProfilePageState> {
       currentProfile &&
       currentProfile.userId !== this.state.userId,
     );
+    const profileYears = formatHistoricalRange(
+      this.state.fromYear ? { year: Number(this.state.fromYear), era: this.state.fromEra } : null,
+      this.state.toYear ? { year: Number(this.state.toYear), era: this.state.toEra } : null,
+    );
 
     return (
       <PageLayout
@@ -1693,6 +1699,30 @@ class ProfilePage extends Component<ProfilePageProps, ProfilePageState> {
         }}
       >
         <EntityDetailPage>
+          <section className="workspace-surface p-3 p-lg-4 mb-3 text-start" aria-labelledby="profile-overview-heading">
+            <header className="workspace-heading align-items-center">
+              <div>
+                <h1 id="profile-overview-heading" className="h4 mb-1">
+                  {isClubProfile ? this.t("profile.type.reenactment", "Reenactment profile") : this.t("profile.type.member", "Member profile")}
+                </h1>
+                {isClubProfile && (
+                  <p className="mb-0 text-muted">
+                    {[this.getPeriodLabel(this.state.period), profileYears !== "—" ? profileYears : ""].filter(Boolean).join(" · ")}
+                  </p>
+                )}
+              </div>
+              {isClubProfile && this.state.profileId && (
+                <Link className="btn btn-dark workspace-primary" to={`/stash/${this.state.alias || this.state.profileId}`}>
+                  {this.t("profile.ownedItems.title", "Owned items")}
+                </Link>
+              )}
+            </header>
+            {isClubProfile && this.state.profileId && (
+              <div className="mt-3">
+                <ProfileClubPanel key={this.state.profileId} profileId={this.state.profileId} period={this.state.period} editable={isEditable} hideWhenEmpty />
+              </div>
+            )}
+          </section>
           <PageColumns
             variant="three"
             className={`profile-page-columns ${
@@ -1891,20 +1921,13 @@ class ProfilePage extends Component<ProfilePageProps, ProfilePageState> {
               {isClubProfile && this.state.profileId && (
                 <OnDemandPanel
                   title={this.t("profile.membership.group", "Membership")}
-                  description={this.t("profile.membership.load", "Load clubs and events")}
+                  description={this.t("profile.membership.events.load", "Load event participation")}
                   collapseOnMobile
                 >
                   <div className="profile-relationship-group profile-membership-group">
                     <h2 className="profile-relationship-group-title">
                       {this.t("profile.membership.group", "Membership")}
                     </h2>
-                    <ProfileClubPanel
-                      key={this.state.profileId}
-                      profileId={this.state.profileId}
-                      period={this.state.period}
-                      editable={isEditable}
-                      hideWhenEmpty
-                    />
                     <ProfileEventsPanel
                       profileId={String(this.state.profileId)}
                       kind="participating"

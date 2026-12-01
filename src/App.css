@@ -240,30 +240,9 @@ html {
   min-width: 0;
 }
 
-/* Source pages use four logical sections. The desktop grid keeps related
-   content in two columns, while the DOM remains in the intended reading order
-   for the phone layout below. */
-.library-source-details,
-.library-source-posts {
-  grid-column: 1;
-}
-
-.library-source-images {
-  grid-column: 2;
-}
-
-.library-source-details,
-.library-source-images {
-  grid-row: 1;
-}
-
-.library-source-posts {
-  grid-row: 2;
-}
-
-.library-source-profiles {
-  grid-column: 1 / -1;
-  grid-row: 3;
+.library-source-facts {
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--workspace-divider);
 }
 
 @media (max-width: 991.98px) {
@@ -286,18 +265,6 @@ html {
   }
   .page-columns--three > :last-child {
     grid-column: auto;
-  }
-
-  .library-source-details,
-  .library-source-images,
-  .library-source-posts,
-  .library-source-profiles {
-    grid-column: auto;
-    grid-row: auto;
-  }
-
-  .library-source-profiles {
-    order: 6;
   }
 
   .page-columns {

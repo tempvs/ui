@@ -9,7 +9,7 @@ import React, {
 import { Button, Form, Modal } from "react-bootstrap";
 import { FaArrowLeft, FaPlus, FaTimes } from "react-icons/fa";
 import { useIntl } from "react-intl";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import DefaultHourglassImage from "../component/DefaultHourglassImage";
 import { isProfileSetupReturnPath } from "../onboarding/profileSetupPath";
@@ -31,6 +31,8 @@ import { SaveStatus } from "../component/EditableFieldRow";
 import { clearAllTimers, clearTimer } from "../util/timers";
 import { prepareImageFile } from "../util/fileUtils";
 import RefreshingImage from "../image/RefreshingImage";
+import "../component/workspace.css";
+import "./stashWorkspace.css";
 import {
   createStashGroup,
   createStashItem,
@@ -67,6 +69,8 @@ const ArrowLeftIcon = FaArrowLeft as React.ComponentType<{
 }>;
 const CloseIcon = FaTimes as React.ComponentType<{ className?: string }>;
 const PlusIcon = FaPlus as React.ComponentType<{ className?: string }>;
+
+let stashReturnPosition: { locationKey: string; itemId: string; scrollY: number } | undefined;
 
 type IdRecord<T> = Record<string, T>;
 
@@ -401,7 +405,12 @@ export default function StashOverview({
   );
   const [itemCreateSubmitting, setItemCreateSubmitting] = useState(false);
   const [itemCreateImages, setItemCreateImages] = useState<File[]>([]);
-  const [itemFilter, setItemFilter] = useState("");
+  const itemFilter = new URLSearchParams(location.search).get("filter") || "";
+  const [selectedItemId, setSelectedItemId] = useState<Id | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const detailRef = useRef<HTMLElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const listScroll = useRef(0);
   const [groupForm, setGroupForm] = useState(emptyGroupForm);
   const [itemForm, setItemForm] = useState(emptyItemForm);
   const [groupImageTarget, setGroupImageTarget] = useState<StashGroup | null>(
@@ -431,7 +440,7 @@ export default function StashOverview({
     useState<ImageOverlayBounds | null>(null);
   const layoutRef = useRef<HTMLDivElement>(null);
   const imageShellRef = useRef<HTMLDivElement>(null);
-  const itemRowRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const itemRowRefs = useRef<Record<string, HTMLLIElement | null>>({});
   const groupDescriptionTimersRef = useRef<Record<string, number>>({});
   const groupImageDescriptionTimersRef = useRef<Record<string, number>>({});
 
@@ -569,7 +578,8 @@ export default function StashOverview({
     clearTimer(groupDescriptionTimersRef.current, "description");
   }, [activeGroup?.id, activeGroup?.description]);
   useEffect(() => {
-    setItemFilter("");
+    setSelectedItemId(null);
+    setDetailOpen(false);
   }, [activeGroup?.id]);
   useEffect(() => {
     onActiveGroupChange?.(activeGroup);
@@ -733,26 +743,6 @@ export default function StashOverview({
       }
 
       const itemBounds = itemRowElement.getBoundingClientRect();
-      const arrowButtonBounds = itemRowElement
-        .querySelector(".stash-item-arrow-trigger")
-        ?.getBoundingClientRect();
-      const thumbnailBounds = itemRowElement
-        .querySelector(".stash-item-thumb-shell")
-        ?.getBoundingClientRect();
-      const isCompactMobileLayout = window.matchMedia(
-        "(max-width: 575.98px)",
-      ).matches;
-      const mobileArrowOriginBounds = arrowButtonBounds || thumbnailBounds;
-      const arrowOriginBounds =
-        isCompactMobileLayout && mobileArrowOriginBounds
-          ? mobileArrowOriginBounds
-          : itemBounds;
-      const usesMobileControlOrigin = Boolean(
-        isCompactMobileLayout && arrowButtonBounds,
-      );
-      const usesMobileThumbnailOrigin = Boolean(
-        isCompactMobileLayout && !arrowButtonBounds && thumbnailBounds,
-      );
       return [
         {
           itemId: item.id,
@@ -760,18 +750,8 @@ export default function StashOverview({
             imageBounds.left - layoutBounds.left + marker.x * imageBounds.width,
           y1:
             imageBounds.top - layoutBounds.top + marker.y * imageBounds.height,
-          x2:
-            arrowOriginBounds.left -
-            layoutBounds.left +
-            (usesMobileControlOrigin || usesMobileThumbnailOrigin
-              ? arrowOriginBounds.width / 2
-              : 0),
-          y2:
-            arrowOriginBounds.top -
-            layoutBounds.top +
-            (usesMobileControlOrigin || usesMobileThumbnailOrigin
-              ? 0
-              : arrowOriginBounds.height / 2),
+          x2: itemBounds.right - layoutBounds.left,
+          y2: itemBounds.top - layoutBounds.top + itemBounds.height / 2,
         },
       ];
     });
@@ -786,7 +766,47 @@ export default function StashOverview({
 
   useLayoutEffect(() => {
     recalculateArrows();
-  }, [recalculateArrows]);
+  }, [detailOpen, recalculateArrows, selectedItemId]);
+
+  useLayoutEffect(() => {
+    if (detailOpen) {
+      detailRef.current?.focus({ preventScroll: true });
+      const bounds = detailRef.current?.getBoundingClientRect();
+      if (bounds && (bounds.top < 0 || bounds.top >= window.innerHeight)) {
+        detailRef.current?.scrollIntoView({ block: "start" });
+      }
+    } else if (returnFocus.current) {
+      returnFocus.current.focus({ preventScroll: true });
+      window.scrollTo({ top: listScroll.current, behavior: "instant" });
+      returnFocus.current = null;
+    }
+  }, [detailOpen, selectedItemId]);
+
+  useLayoutEffect(() => {
+    if (loading || stashReturnPosition?.locationKey !== location.key) return;
+    const row = itemRowRefs.current[stashReturnPosition.itemId];
+    if (!row) return;
+    row.querySelector("button")?.focus({ preventScroll: true });
+    window.scrollTo({ top: stashReturnPosition.scrollY, behavior: "instant" });
+    stashReturnPosition = undefined;
+  }, [activeItems, loading, location.key]);
+
+  function openDetail(itemId: Id | null, trigger: HTMLElement) {
+    if (!detailOpen || !window.matchMedia?.("(max-width: 991.98px)").matches) {
+      returnFocus.current = trigger;
+      listScroll.current = window.scrollY;
+    }
+    setSelectedItemId(itemId);
+    setDetailOpen(true);
+  }
+
+  function changeItemFilter(value: string) {
+    const params = new URLSearchParams(location.search);
+    if (activeGroup) params.set("group", String(activeGroup.id));
+    if (value) params.set("filter", value);
+    else params.delete("filter");
+    navigate({ pathname: location.pathname, search: params.toString(), hash: location.hash }, { replace: true, state: location.state });
+  }
 
   useLayoutEffect(() => {
     scheduleArrowRefresh(recalculateArrows);
@@ -1443,21 +1463,17 @@ export default function StashOverview({
     return null;
   }
 
+  const selectedItem = activeItems.find((item) => idsEqual(item.id, selectedItemId));
+  const selectedItemImage = selectedItem ? itemImages[toRecordKey(selectedItem.id)] : undefined;
+  const itemPath = selectedItem
+    ? `/stash/${profile.alias || profile.id}/items/${selectedItem.id}${location.search}`
+    : undefined;
+
   return (
     <div className={embedded ? "mt-4 pt-2" : ""}>
       <div className="stash-overview-shell">
         <div className="stash-overview-header">
-          <div>
-            <div className="stash-overview-title">
-              {t("profile.stash.collectionsTitle", "Collections")}
-            </div>
-            <div className="stash-overview-copy">
-              {t(
-                "profile.stash.summary",
-                "Track collections, items, and supporting sources for this profile.",
-              )}
-            </div>
-          </div>
+          <h1 className="stash-overview-title mb-0">{t("profile.stash.title", "Stash")}</h1>
         </div>
 
         {feedback && <div className="stash-feedback-note">{feedback}</div>}
@@ -1465,92 +1481,22 @@ export default function StashOverview({
         {loading && <Spinner size="sm" />}
 
         {!loading && !groups.length && (
-          <>
-            <div
-              className="stash-collection-tab-row stash-collection-tab-row--empty"
-              aria-label={t("profile.stash.collectionsTitle", "Collections")}
-            >
-              <div className="stash-collection-tab-list" />
-              {isEditable && (
-                <DismissibleCoachmark
-                  id={`create-first-collection:${profile.id}:v4`}
-                  visible
-                  message="Add a photo of yourself, then add your items and their images."
-                >
-                  <button
-                    type="button"
-                    className="stash-inline-icon-button"
-                    title={t("profile.stash.groupCreate", "Create collection")}
-                    aria-label={t(
-                      "profile.stash.groupCreate",
-                      "Create collection",
-                    )}
-                    onClick={() => setGroupCreateVisible(true)}
-                  >
-                    <PlusIcon />
-                  </button>
-                </DismissibleCoachmark>
-              )}
-            </div>
-            <div className="stash-empty-state">
-              <div className="fw-semibold mb-1">
-                {t("profile.stash.emptyTitle", "No collections yet")}
-              </div>
-              <div className="small text-muted mb-3">
-                {t(
-                  "profile.stash.empty",
-                  "Start by creating the first group of belongings.",
-                )}
-              </div>
-            </div>
-          </>
+          <section className="workspace-surface p-3 text-start">
+            <h2 className="h5 mb-2">{t("profile.stash.emptyTitle", "No collections yet")}</h2>
+            {isEditable && (
+              <Button variant="dark" className="workspace-primary" onClick={() => setGroupCreateVisible(true)}>
+                {t("profile.stash.groupCreate", "Create collection")}
+              </Button>
+            )}
+          </section>
         )}
 
         {!loading && groups.length > 0 && (
           <>
-            <div className="stash-collection-tab-row">
-              <div className="stash-collection-tab-list">
-                {groups.map((group) => {
-                  const items = itemsByGroup[toRecordKey(group.id)] || [];
-                  return (
-                    <button
-                      key={group.id}
-                      type="button"
-                      className={`stash-collection-tab${idsEqual(group.id, activeGroup?.id) ? " is-active" : ""}`}
-                      onClick={() => {
-                        setActiveGroupId(group.id);
-                        setActiveGroupOverrideId(group.id);
-                        setMarkerPlacement(null);
-                        setMarkerPreviewPosition(null);
-                      }}
-                    >
-                      <span className="stash-collection-tab-name">
-                        {group.name ||
-                          t("profile.stash.groupName", "Collection")}
-                      </span>
-                      <span className="stash-collection-tab-meta">
-                        {items.length}{" "}
-                        {t("profile.stash.itemsCount", "item(s)")}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-              {isEditable && (
-                <button
-                  type="button"
-                  className="stash-inline-icon-button"
-                  title={t("profile.stash.groupCreate", "Create collection")}
-                  onClick={() => setGroupCreateVisible(true)}
-                >
-                  <PlusIcon />
-                </button>
-              )}
-            </div>
-
             {activeGroup && (
               <div
-                className="stash-overview-layout stash-overview-layout--annotated"
+                className="stash-overview-layout stash-overview-layout--annotated stash-workspace"
+                data-detail-open={detailOpen}
                 ref={layoutRef}
               >
                 {arrowLayouts.length > 0 && (
@@ -1608,251 +1554,41 @@ export default function StashOverview({
                   </svg>
                 )}
 
-                <aside className="stash-hero-panel">
-                  <div
-                    className={`stash-hero-image-shell${markerPlacement ? " is-marker-placing" : ""}`}
-                    ref={imageShellRef}
-                    onMouseMove={handleImageMouseMove}
-                    onClick={handleImageClick}
-                  >
-                    <StackedImageGallery
-                      mode="single"
-                      images={activeGroupImage ? [activeGroupImage] : []}
-                      title={
-                        activeGroup.name ||
-                        t("profile.stash.groupName", "Collection")
-                      }
-                      editable={isEditable}
-                      disabled={groupImageUploading}
-                      onUploadImage={
-                        isEditable
-                          ? () => setGroupImageTarget(activeGroup)
-                          : undefined
-                      }
-                      onReplaceImage={
-                        isEditable
-                          ? () => setGroupImageTarget(activeGroup)
-                          : undefined
-                      }
-                      onDeleteImage={
-                        isEditable
-                          ? () => {
-                              void handleDeleteGroupImage(activeGroup.id);
-                            }
-                          : undefined
-                      }
-                      imageDrafts={
-                        activeGroupImage
-                          ? {
-                              [toRecordKey(activeGroupImage.id)]:
-                                groupImageDescriptionDraft,
-                            }
-                          : {}
-                      }
-                      imageStatuses={
-                        activeGroupImage
-                          ? {
-                              [toRecordKey(activeGroupImage.id)]:
-                                groupImageDescriptionStatus,
-                            }
-                          : {}
-                      }
-                      onDescriptionChange={(_, value) =>
-                        handleGroupImageDescriptionChange(value)
-                      }
-                      onDescriptionBlur={() => {
-                        void handleSaveGroupImageDescription();
-                      }}
-                      replaceTitle={t(
-                        "profile.stash.itemImageUpload",
-                        "Replace image",
-                      )}
-                      replacePopover={t(
-                        "profile.stash.itemImageUpload",
-                        "Replace image",
-                      )}
-                      deleteTitle={t("profile.stash.delete", "Delete")}
-                      deleteConfirmTitle={t("profile.stash.delete", "Delete")}
-                      deleteConfirmMessage={t(
-                        "profile.stash.groupImageDeleteConfirm",
-                        "Delete this collection image?",
-                      )}
-                      deleteLabel={t("profile.action.delete", "Delete")}
-                      cancelLabel={t("profile.action.cancel", "Cancel")}
-                      imageClassName="stash-hero-image"
-                      previewStyle={{ objectFit: "contain" }}
-                      wrapperClassName="h-100"
-                      onPreviewClick={
-                        markerPlacement
-                          ? (event) => {
-                              void handleImageClick(event, true);
-                              return false;
-                            }
-                          : undefined
-                      }
-                      showInlineDescription
-                      emptyContent={
-                        <div className="stash-hero-image stash-hero-image--empty">
-                          <DefaultHourglassImage
-                            alt={t(
-                              "profile.stash.imagesEmptyShort",
-                              "No images",
-                            )}
-                            className="stash-empty-image-art"
-                          />
-                        </div>
-                      }
-                    />
-
-                    {hasActiveGroupImage &&
-                      activeMarkers.map((marker) => (
-                        <button
-                          key={marker.id || marker.itemId}
-                          type="button"
-                          className={`stash-marker-dot${markerPlacement?.markerId === marker.id ? " is-active" : ""}${hoveredMarkerItemId === marker.itemId ? " is-highlighted" : ""}`}
-                          style={{
-                            left: imageOverlayBounds
-                              ? `${
-                                  imageOverlayBounds.left +
-                                  (markerPlacement?.markerId === marker.id &&
-                                  activePreviewMarker
-                                    ? activePreviewMarker.x
-                                    : marker.x) *
-                                    imageOverlayBounds.width
-                                }px`
-                              : "50%",
-                            top: imageOverlayBounds
-                              ? `${
-                                  imageOverlayBounds.top +
-                                  (markerPlacement?.markerId === marker.id &&
-                                  activePreviewMarker
-                                    ? activePreviewMarker.y
-                                    : marker.y) *
-                                    imageOverlayBounds.height
-                                }px`
-                              : "50%",
-                            pointerEvents:
-                              markerPlacement?.markerId === marker.id
-                                ? "none"
-                                : undefined,
-                          }}
-                          onMouseEnter={() =>
-                            setHoveredMarkerItemId(marker.itemId)
-                          }
-                          onMouseLeave={() =>
-                            setHoveredMarkerItemId((previousState) =>
-                              previousState === marker.itemId
-                                ? null
-                                : previousState,
-                            )
-                          }
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            if (!isEditable) {
-                              return;
-                            }
-
-                            setMarkerPlacement({
-                              itemId: marker.itemId,
-                              markerId: marker.id || null,
-                            });
-                            setMarkerPreviewPosition({
-                              x: marker.x,
-                              y: marker.y,
-                            });
-                          }}
-                        />
-                      ))}
-                  </div>
-
-                  <div className="stash-hero-copy">
-                    <InlineEditableText
-                      editable={isEditable}
-                      value={groupNameDraft}
-                      readOnlyValue={
-                        activeGroup.name ||
-                        t("profile.stash.groupName", "Collection")
-                      }
-                      onValueChange={handleGroupNameChange}
-                      onBlur={() => {
-                        void handleSaveGroupName();
-                      }}
-                      status={groupNameStatus}
-                      className="stash-hero-title-field"
-                      textClassName="stash-hero-title"
-                      placeholder="Collection name"
-                    />
-                    <EditableDescriptionField
-                      editable={isEditable}
-                      value={groupDescriptionDraft}
-                      readOnlyValue={
-                        activeGroup.description ||
-                        t("profile.stash.noDescription", "No description")
-                      }
-                      onValueChange={handleGroupDescriptionChange}
-                      onBlur={() => {
-                        void handleSaveGroupDescription();
-                      }}
-                      status={groupDescriptionStatus}
-                      textClassName="stash-hero-description"
-                      placeholderDisplay={!activeGroup.description}
-                      placeholder={t(
-                        "profile.stash.noDescription",
-                        "No description",
-                      )}
-                      rows={3}
-                      multilineUseContentEditable
-                    />
-                    <div className="stash-meta-row">
-                      {headerStats.map((stat) => (
-                        <span
-                          key={stat}
-                          className="stash-meta-chip stash-meta-chip-soft"
-                        >
-                          {stat}
-                        </span>
+                <section className="stash-items-pane workspace-surface" aria-label="Browse stash">
+                  <div className="workspace-toolbar">
+                    <div className="workspace-heading align-items-center">
+                      <h2 className="stash-items-title">{t("profile.stash.collectionsTitle", "Collections")}</h2>
+                      {isEditable && <Button variant="outline-dark" size="sm" onClick={() => setGroupCreateVisible(true)}>
+                        {t("profile.stash.groupCreate", "Create collection")}
+                      </Button>}
+                    </div>
+                    <div className="stash-collection-tab-list mt-2" role="group" aria-label={t("profile.stash.collectionsTitle", "Collections")}>
+                      {groups.map((group) => (
+                        <button key={group.id} type="button" className="stash-collection-tab"
+                          aria-pressed={idsEqual(group.id, activeGroup.id)}
+                          onClick={() => {
+                            setActiveGroupId(group.id);
+                            setActiveGroupOverrideId(group.id);
+                            setMarkerPlacement(null);
+                            setMarkerPreviewPosition(null);
+                          }}>
+                          <span className="stash-collection-tab-name">{group.name || t("profile.stash.groupName", "Collection")}</span>
+                          <span className="stash-collection-tab-meta">{(itemsByGroup[toRecordKey(group.id)] || []).length}</span>
+                        </button>
                       ))}
                     </div>
-                    {activeTemporalSummary && (
-                      <div className="stash-temporal-summary">
-                        {t(
-                          "profile.stash.temporal.collection",
-                          "Collection temporal fit",
-                        )}
-                        : {activeTemporalSummary}
-                        {profileTemporalSummary &&
-                          allItems.length !== activeItems.length && (
-                            <>
-                              {" · "}
-                              {t(
-                                "profile.stash.temporal.profile",
-                                "Across profile",
-                              )}
-                              : {profileTemporalSummary}
-                            </>
-                          )}
-                      </div>
-                    )}
-                    {markerPlacement && (
-                      <div className="stash-marker-helper">
-                        {t(
-                          "profile.stash.markerHelper",
-                          "Click on the image to place or move the arrow.",
-                        )}
-                      </div>
-                    )}
+                    <Button variant="outline-dark" size="sm" className="stash-collection-preview-toggle mt-2" onClick={(event) => openDetail(null, event.currentTarget)}>
+                      Collection details
+                    </Button>
                   </div>
-                </aside>
-
-                <section className="stash-items-pane">
-                  <div className="stash-items-header">
+                  <div className="stash-items-header px-3">
                     <div className="stash-items-heading">
                       <h2 className="stash-items-title">
                         {t("profile.stash.itemsTitle", "Items")}
                       </h2>
                       <TextFilterInput
                         value={itemFilter}
-                        onChange={setItemFilter}
+                        onChange={changeItemFilter}
                         placeholder={t(
                           "profile.stash.itemFilterPlaceholder",
                           "Filter items",
@@ -1920,206 +1656,348 @@ export default function StashOverview({
                       </div>
                     )}
 
-                  {filteredActiveItems.map((item) => {
-                    const itemPath = `/stash/${profile?.alias || profile?.id}/items/${item.id}${location.search}`;
-                    const marker = activeMarkersByItemId[toRecordKey(item.id)];
-                    const itemImage = itemImages[toRecordKey(item.id)];
-                    const itemImageSrc = getImageSrc(itemImage);
-                    const itemImageCount =
-                      itemImageCounts[toRecordKey(item.id)] || 0;
-                    const itemSummary = [
-                      getClassificationLabel(intl, item.classification) ||
-                        item.classification,
-                      `${(item.sources || []).length} ${t("profile.stash.sourcesCount", "source(s)")}`,
-                      `${itemImageCount} ${t("profile.stash.imagesCount", "image(s)")}`,
-                    ].filter(Boolean);
-                    const periodMismatch = Boolean(profile?.period && item.period !== profile.period);
+                  <ul className="workspace-list list-unstyled mb-0">
+                    {filteredActiveItems.map((item) => {
+                      const marker = activeMarkersByItemId[toRecordKey(item.id)];
+                      const image = itemImages[toRecordKey(item.id)];
+                      const name = item.name || t("profile.items.unnamed", "Unnamed item");
+                      return (
+                        <li key={item.id} className="stash-workspace-row"
+                          ref={(element) => {
+                            itemRowRefs.current[toRecordKey(item.id)] = element;
+                            if (element) scheduleArrowRefresh(recalculateArrows);
+                          }}
+                          onMouseEnter={() => marker && setHoveredMarkerItemId(item.id)}
+                          onMouseLeave={() => setHoveredMarkerItemId((current) => current === item.id ? null : current)}
+                          data-highlighted={hoveredMarkerItemId === item.id}>
+                          <button type="button" className="workspace-row" aria-current={idsEqual(item.id, selectedItemId) || undefined}
+                            onClick={(event) => {
+                              setMarkerPlacement(null);
+                              setMarkerPreviewPosition(null);
+                              openDetail(item.id, event.currentTarget);
+                            }}>
+                            <span className="stash-workspace-thumbnail">
+                              {image ? <RefreshingImage image={image} variant="thumbnail" alt="" /> : <DefaultHourglassImage alt="" />}
+                            </span>
+                            <span>
+                              <strong>{name}</strong>
+                              <span className="d-block small text-muted">
+                                {(item.sources || []).length} {t("profile.stash.sourcesCount", "source(s)")}
+                              </span>
+                            </span>
+                          </button>
+                          {isEditable && hasActiveGroupImage && (
+                            <div className="stash-workspace-marker-actions">
+                              <button type="button" className="stash-item-arrow-trigger"
+                                aria-label={(marker ? "Edit arrow for " : "Add arrow for ") + name}
+                                onClick={(event) => {
+                                  setMarkerPlacement({ itemId: item.id, markerId: marker?.id || null });
+                                  setMarkerPreviewPosition(marker ? { x: marker.x, y: marker.y } : null);
+                                  openDetail(item.id, event.currentTarget);
+                                }}><ArrowLeftIcon /></button>
+                              {marker?.id && (
+                                <button type="button" className="stash-item-arrow-delete" aria-label={"Delete arrow for " + name}
+                                  onClick={() => void handleDeleteMarker(activeGroup.id, marker.id || "")}><CloseIcon /></button>
+                              )}
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
 
-                    return (
-                      <div
-                        key={item.id}
-                        ref={(element) => {
-                          itemRowRefs.current[toRecordKey(item.id)] = element;
-                          if (element) {
-                            scheduleArrowRefresh(recalculateArrows);
-                          }
-                        }}
-                        className={`stash-item-list-card${marker ? " has-marker" : ""}${isEditable && hasActiveGroupImage ? " has-marker-controls" : ""}${hoveredMarkerItemId === item.id ? " is-highlighted" : ""}`}
-                        role="button"
-                        tabIndex={0}
-                        onMouseEnter={() => {
-                          if (marker) {
-                            setHoveredMarkerItemId(item.id);
-                          }
-                        }}
-                        onMouseLeave={() =>
-                          setHoveredMarkerItemId((previousState) =>
-                            previousState === item.id ? null : previousState,
-                          )
-                        }
-                        onClick={(event) => {
-                          // React portal events from a modal bubble through this component tree,
-                          // even though the modal is not a DOM child of this card.
-                          if (
-                            !event.currentTarget.contains(event.target as Node)
-                          ) {
-                            return;
-                          }
-                          navigate(itemPath);
-                        }}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter" || event.key === " ") {
-                            event.preventDefault();
-                            navigate(itemPath);
-                          }
-                        }}
-                      >
-                        <div className="stash-item-media-column">
-                          <div className="stash-item-marker-slot">
-                            {isEditable && hasActiveGroupImage && (
-                              <div className="stash-item-marker-controls">
-                                <button
-                                  type="button"
-                                  className={`stash-item-arrow-trigger${markerPlacement?.itemId === item.id ? " is-active" : ""}`}
-                                  title={
-                                    marker
-                                      ? t(
-                                          "profile.stash.markerEdit",
-                                          "Edit arrow",
-                                        )
-                                      : t(
-                                          "profile.stash.markerCreate",
-                                          "Add arrow",
-                                        )
-                                  }
-                                  onClick={(event) => {
-                                    event.stopPropagation();
-                                    setMarkerPlacement({
-                                      itemId: item.id,
-                                      markerId: marker?.id || null,
-                                    });
-                                    setMarkerPreviewPosition(
-                                      marker
-                                        ? { x: marker.x, y: marker.y }
-                                        : null,
-                                    );
-                                  }}
-                                >
-                                  <ArrowLeftIcon />
-                                </button>
-                                {marker?.id && (
-                                  <button
-                                    type="button"
-                                    className="stash-item-arrow-delete"
-                                    title={t(
-                                      "profile.stash.markerDelete",
-                                      "Delete arrow",
-                                    )}
-                                    onClick={(event) => {
-                                      event.stopPropagation();
-                                      void handleDeleteMarker(
-                                        activeGroup.id,
-                                        marker.id || "",
-                                      );
-                                    }}
-                                  >
-                                    <CloseIcon />
-                                  </button>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                          <div className="stash-item-thumb-shell">
-                            {itemImageSrc ? (
-                              <RefreshingImage
-                                image={
-                                  itemImage || {
-                                    url: itemImageSrc,
-                                    resourceType: "item",
-                                    resourceId: item.id,
-                                  }
-                                }
-                                variant="thumbnail"
-                                alt={item.name || "Item"}
-                                className="stash-item-thumb"
-                              />
-                            ) : (
-                              <DefaultHourglassImage
-                                alt={t(
-                                  "profile.stash.imagesEmptyShort",
-                                  "No images",
-                                )}
-                                className="stash-item-thumb"
-                              />
-                            )}
-                          </div>
+                <section className="stash-workspace-detail workspace-surface" ref={detailRef} tabIndex={-1} aria-label="Stash details">
+                  <div className="workspace-back">
+                    <Button variant="outline-dark" size="sm" onClick={() => {
+                      setMarkerPlacement(null);
+                      setMarkerPreviewPosition(null);
+                      setDetailOpen(false);
+                    }}>Back to items</Button>
+                  </div>
+                  {selectedItem && itemPath && !markerPlacement && (
+                    <article className="stash-item-preview">
+                      {selectedItemImage && <RefreshingImage image={selectedItemImage} variant="thumbnail" alt="" />}
+                      <div className="stash-item-preview-copy">
+                        <h2>{selectedItem.name || t("profile.items.unnamed", "Unnamed item")}</h2>
+                        <div className="stash-meta-row">
+                          <TemporalFitBadge fit={selectedItem.temporalFit} t={t} />
+                          {selectedItem.period && <span className="stash-meta-chip stash-meta-chip-soft">{getPeriodLabel(selectedItem.period)}</span>}
+                          {selectedItem.classification && <span className="stash-meta-chip stash-meta-chip-soft">{getClassificationLabel(intl, selectedItem.classification) || selectedItem.classification}</span>}
+                          <span className="stash-meta-chip stash-meta-chip-soft">
+                            {(selectedItem.sources || []).length} {t("profile.stash.sourcesCount", "source(s)")}
+                          </span>
                         </div>
-                        {periodMismatch && (
-                          <div className="small text-warning-emphasis mt-2">
-                            This item is {getPeriodLabel(item.period)}; this profile is {getPeriodLabel(profile?.period)}.
-                            {(item.sources || []).length > 0 ? (
-                              <span> Review and unlink its {(item.sources || []).length} supporting source(s) before migrating it.</span>
-                            ) : isEditable ? (
-                              <Button
-                                size="sm"
-                                variant="outline-warning"
-                                className="ms-2"
-                                onClick={async (event) => {
-                                  event.stopPropagation();
-                                  if (!profile?.period || !window.confirm(`Move “${item.name}” to ${getPeriodLabel(profile.period)}? This cannot be undone automatically.`)) return;
-                                  try {
-                                    const updated = await updateStashItemPeriod(item.id, profile.period);
-                                    setItemsByGroup((current) => ({
-                                      ...current,
-                                      [toRecordKey(activeGroup.id)]: (current[toRecordKey(activeGroup.id)] || []).map((candidate) => candidate.id === updated.id ? updated : candidate),
-                                    }));
-                                  } catch {
-                                    setFeedback(t("profile.stash.periodMigrationFailed", "Unable to migrate this item period."));
-                                  }
-                                }}
-                              >
-                                Migrate to {getPeriodLabel(profile.period)}
-                              </Button>
-                            ) : null}
+                        <p className="my-2">{truncateDescription(selectedItem.description || t("profile.stash.noDescription", "No description"))}</p>
+                        {profile.period && selectedItem.period !== profile.period && (
+                          <div className="small text-warning-emphasis mb-2">
+                            <p className="mb-1">This item is {getPeriodLabel(selectedItem.period)}. This profile is {getPeriodLabel(profile.period)}.</p>
+                            {!!selectedItem.sources?.length ? (
+                              <p className="mb-1">Review and unlink its supporting sources before migrating it.</p>
+                            ) : isEditable && <Button size="sm" variant="outline-warning" onClick={async () => {
+                              if (!profile.period || !window.confirm(`Move “${selectedItem.name}” to ${getPeriodLabel(profile.period)}? This cannot be undone automatically.`)) return;
+                              try {
+                                const updated = await updateStashItemPeriod(selectedItem.id, profile.period);
+                                setItemsByGroup((current) => ({
+                                  ...current,
+                                  [toRecordKey(activeGroup.id)]: (current[toRecordKey(activeGroup.id)] || []).map((candidate) => candidate.id === updated.id ? updated : candidate),
+                                }));
+                              } catch {
+                                setFeedback(t("profile.stash.periodMigrationFailed", "Unable to migrate this item period."));
+                              }
+                            }}>Migrate to {getPeriodLabel(profile.period)}</Button>}
                           </div>
                         )}
-                        <div className="stash-item-list-copy">
-                          <div className="stash-item-list-head">
-                            <div className="stash-item-list-title">
-                              {item.name}
-                            </div>
-                          </div>
-                          <div className="stash-item-list-description">
-                            {item.description
-                              ? truncateDescription(item.description)
-                              : t(
-                                  "profile.stash.noDescription",
-                                  "No description",
-                                )}
-                          </div>
-                          <div className="stash-meta-row">
-                            <TemporalFitBadge fit={item.temporalFit} t={t} />
-                            {itemSummary.map((value) => (
-                              <span
-                                key={value}
-                                className="stash-meta-chip stash-meta-chip-soft"
-                              >
-                                {value}
-                              </span>
-                            ))}
-                            {!marker && (
-                              <span className="stash-meta-chip stash-meta-chip-soft">
-                                {t(
-                                  "profile.stash.markerMissing",
-                                  "No arrow yet",
-                                )}
-                              </span>
-                            )}
-                          </div>
-                        </div>
+                        <Link
+                          className="btn btn-dark workspace-primary"
+                          to={itemPath}
+                          state={{ fromStash: true, initialItemImages: selectedItemImage ? [selectedItemImage] : [] }}
+                          onClick={() => {
+                            stashReturnPosition = { locationKey: location.key, itemId: selectedItem.id, scrollY: listScroll.current };
+                          }}
+                        >
+                          Open item
+                        </Link>
                       </div>
-                    );
-                  })}
+                    </article>
+                  )}
+                  <div className="stash-hero-panel" data-show-collection={!selectedItem || Boolean(markerPlacement)}>
+                    <div
+                      className={`stash-hero-image-shell${markerPlacement ? " is-marker-placing" : ""}`}
+                      ref={imageShellRef}
+                      onMouseMove={handleImageMouseMove}
+                      onClick={handleImageClick}
+                    >
+                      <StackedImageGallery
+                        mode="single"
+                        images={activeGroupImage ? [activeGroupImage] : []}
+                        title={
+                          activeGroup.name ||
+                          t("profile.stash.groupName", "Collection")
+                        }
+                        editable={isEditable}
+                        disabled={groupImageUploading}
+                        onUploadImage={
+                          isEditable
+                            ? () => setGroupImageTarget(activeGroup)
+                            : undefined
+                        }
+                        onReplaceImage={
+                          isEditable
+                            ? () => setGroupImageTarget(activeGroup)
+                            : undefined
+                        }
+                        onDeleteImage={
+                          isEditable
+                            ? () => {
+                                void handleDeleteGroupImage(activeGroup.id);
+                              }
+                            : undefined
+                        }
+                        imageDrafts={
+                          activeGroupImage
+                            ? {
+                                [toRecordKey(activeGroupImage.id)]:
+                                  groupImageDescriptionDraft,
+                              }
+                            : {}
+                        }
+                        imageStatuses={
+                          activeGroupImage
+                            ? {
+                                [toRecordKey(activeGroupImage.id)]:
+                                  groupImageDescriptionStatus,
+                              }
+                            : {}
+                        }
+                        onDescriptionChange={(_, value) =>
+                          handleGroupImageDescriptionChange(value)
+                        }
+                        onDescriptionBlur={() => {
+                          void handleSaveGroupImageDescription();
+                        }}
+                        replaceTitle={t(
+                          "profile.stash.itemImageUpload",
+                          "Replace image",
+                        )}
+                        replacePopover={t(
+                          "profile.stash.itemImageUpload",
+                          "Replace image",
+                        )}
+                        deleteTitle={t("profile.stash.delete", "Delete")}
+                        deleteConfirmTitle={t("profile.stash.delete", "Delete")}
+                        deleteConfirmMessage={t(
+                          "profile.stash.groupImageDeleteConfirm",
+                          "Delete this collection image?",
+                        )}
+                        deleteLabel={t("profile.action.delete", "Delete")}
+                        cancelLabel={t("profile.action.cancel", "Cancel")}
+                        imageClassName="stash-hero-image"
+                        previewStyle={{ objectFit: "contain" }}
+                        wrapperClassName="h-100"
+                        onPreviewClick={
+                          markerPlacement
+                            ? (event) => {
+                                void handleImageClick(event, true);
+                                return false;
+                              }
+                            : undefined
+                        }
+                        showInlineDescription
+                        emptyContent={
+                          <div className="stash-hero-image stash-hero-image--empty">
+                            <DefaultHourglassImage
+                              alt={t(
+                                "profile.stash.imagesEmptyShort",
+                                "No images",
+                              )}
+                              className="stash-empty-image-art"
+                            />
+                          </div>
+                        }
+                      />
+
+                      {hasActiveGroupImage &&
+                        activeMarkers.map((marker) => (
+                          <button
+                            key={marker.id || marker.itemId}
+                            type="button"
+                            className={`stash-marker-dot${markerPlacement?.markerId === marker.id ? " is-active" : ""}${hoveredMarkerItemId === marker.itemId ? " is-highlighted" : ""}`}
+                            style={{
+                              left: imageOverlayBounds
+                                ? `${
+                                    imageOverlayBounds.left +
+                                    (markerPlacement?.markerId === marker.id &&
+                                    activePreviewMarker
+                                      ? activePreviewMarker.x
+                                      : marker.x) *
+                                      imageOverlayBounds.width
+                                  }px`
+                                : "50%",
+                              top: imageOverlayBounds
+                                ? `${
+                                    imageOverlayBounds.top +
+                                    (markerPlacement?.markerId === marker.id &&
+                                    activePreviewMarker
+                                      ? activePreviewMarker.y
+                                      : marker.y) *
+                                      imageOverlayBounds.height
+                                  }px`
+                                : "50%",
+                              pointerEvents:
+                                markerPlacement?.markerId === marker.id
+                                  ? "none"
+                                  : undefined,
+                            }}
+                            onMouseEnter={() =>
+                              setHoveredMarkerItemId(marker.itemId)
+                            }
+                            onMouseLeave={() =>
+                              setHoveredMarkerItemId((previousState) =>
+                                previousState === marker.itemId
+                                  ? null
+                                  : previousState,
+                              )
+                            }
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              if (!isEditable) {
+                                openDetail(marker.itemId, event.currentTarget);
+                                return;
+                              }
+
+                              setMarkerPlacement({
+                                itemId: marker.itemId,
+                                markerId: marker.id || null,
+                              });
+                              setMarkerPreviewPosition({
+                                x: marker.x,
+                                y: marker.y,
+                              });
+                            }}
+                            aria-label={`Arrow for ${activeItems.find((item) => idsEqual(item.id, marker.itemId))?.name || "item"}`}
+                          />
+                        ))}
+                    </div>
+
+                    <div className="stash-hero-copy">
+                      <InlineEditableText
+                        editable={isEditable}
+                        value={groupNameDraft}
+                        readOnlyValue={
+                          activeGroup.name ||
+                          t("profile.stash.groupName", "Collection")
+                        }
+                        onValueChange={handleGroupNameChange}
+                        onBlur={() => {
+                          void handleSaveGroupName();
+                        }}
+                        status={groupNameStatus}
+                        className="stash-hero-title-field"
+                        textClassName="stash-hero-title"
+                        placeholder="Collection name"
+                      />
+                      <EditableDescriptionField
+                        editable={isEditable}
+                        value={groupDescriptionDraft}
+                        readOnlyValue={
+                          activeGroup.description ||
+                          t("profile.stash.noDescription", "No description")
+                        }
+                        onValueChange={handleGroupDescriptionChange}
+                        onBlur={() => {
+                          void handleSaveGroupDescription();
+                        }}
+                        status={groupDescriptionStatus}
+                        textClassName="stash-hero-description"
+                        placeholderDisplay={!activeGroup.description}
+                        placeholder={t(
+                          "profile.stash.noDescription",
+                          "No description",
+                        )}
+                        rows={3}
+                        multilineUseContentEditable
+                      />
+                      <div className="stash-meta-row">
+                        {headerStats.map((stat) => (
+                          <span
+                            key={stat}
+                            className="stash-meta-chip stash-meta-chip-soft"
+                          >
+                            {stat}
+                          </span>
+                        ))}
+                      </div>
+                      {activeTemporalSummary && (
+                        <div className="stash-temporal-summary">
+                          {t(
+                            "profile.stash.temporal.collection",
+                            "Collection temporal fit",
+                          )}
+                          : {activeTemporalSummary}
+                          {profileTemporalSummary &&
+                            allItems.length !== activeItems.length && (
+                              <>
+                                {" · "}
+                                {t(
+                                  "profile.stash.temporal.profile",
+                                  "Across profile",
+                                )}
+                                : {profileTemporalSummary}
+                              </>
+                            )}
+                        </div>
+                      )}
+                      {markerPlacement && (
+                        <div className="stash-marker-helper">
+                          {t(
+                            "profile.stash.markerHelper",
+                            "Click on the image to place or move the arrow.",
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </section>
               </div>
             )}

@@ -20,10 +20,19 @@ test("public discovery pages stay reachable without a member session", async ({ 
 test("member setup returns to the original Library page and guides creation through the source picker", async ({ page }) => {
   const account = { userId: "setup-member", roles: [] };
   const member = { id: "member-profile", userId: account.userId, type: "USER", firstName: "Ada", lastName: "Example" };
-  const persona = { id: "persona", userId: account.userId, type: "CLUB", alias: "ancient-ada", firstName: "Ancient Ada", period: "ANCIENT" };
+  const persona = {
+    id: "persona", userId: account.userId, type: "CLUB", alias: "ancient-ada", firstName: "Ancient Ada", period: "ANCIENT",
+    from: { year: 4, era: "BC" }, to: { year: 4, era: "AD" },
+  };
   const collection = { id: "collection", name: "My kit" };
   const item = { id: "first-item", name: "Shoes", itemGroup: collection, period: "ANCIENT", sources: [] as string[] };
-  const source = { id: "shoes-source", name: "Excavated shoes" };
+  const otherItems = Array.from({ length: 18 }, (_, index) => ({
+    ...item, id: `buckle-${index}`, name: `Shoe buckle ${index + 1}`, sources: ["other-source"],
+  }));
+  const source = {
+    id: "shoes-source", name: "Excavated shoes", type: "ARCHAEOLOGICAL", description: "Shoes found during an excavation.",
+    from: { year: 1, era: "BC" }, to: { year: 1, era: "AD" }, heldAtPlaceName: "Museum Store",
+  };
   let hasMember = false;
   let hasPersona = false;
   let hasCollection = false;
@@ -64,7 +73,7 @@ test("member setup returns to the original Library page and guides creation thro
     }
     if (path === "/api/stash/group/collection/item") {
       if (post) hasItem = true;
-      return route.fulfill({ json: post ? item : { content: hasItem ? [item] : [] } });
+      return route.fulfill({ json: post ? item : { content: hasItem ? [...otherItems, item] : [] } });
     }
     if (path === "/api/stash/item/first-item") return route.fulfill({ json: item });
     if (path === "/api/stash/item/first-item/source/shoes-source" && post) {
@@ -72,6 +81,8 @@ test("member setup returns to the original Library page and guides creation thro
       return route.fulfill({ json: item });
     }
     if (path === "/api/library/source/find") return route.fulfill({ json: { content: [source] } });
+    if (path === "/api/library/source") return route.fulfill({ json: [source] });
+    if (path === "/api/library/source/shoes-source") return route.fulfill({ json: source });
     if (path.endsWith("/marker")) return route.fulfill({ json: [] });
     return route.fulfill({ json: { content: [] } });
   });
@@ -117,7 +128,53 @@ test("member setup returns to the original Library page and guides creation thro
 
   await page.getByRole("button", { name: "Add a Library source" }).click();
   const sourcePicker = page.getByRole("dialog", { name: "Link existing sources from the library" });
+  const sourceResults = sourcePicker.getByRole("region", { name: "Library source results" });
+  const sourceRow = sourceResults.getByRole("button", { name: /Excavated shoes/ });
+  await sourceRow.click();
+  const sourcePreview = sourcePicker.getByRole("region", { name: "Source preview" });
+  await expect(sourcePreview.getByText("Within your reenactment profile’s years.")).toBeVisible();
+  await expect(sourcePreview.getByText("Museum Store")).toBeVisible();
+  expect(item.sources).toHaveLength(0);
+  if (page.viewportSize()!.width < 992) {
+    await expect(sourceResults).toBeHidden();
+    await sourcePreview.getByRole("button", { name: "Back to source results" }).click();
+    await expect(sourceRow).toBeFocused();
+    await sourceRow.click();
+  }
   await sourcePicker.getByRole("button", { name: "Link Excavated shoes" }).click();
   await expect(page).toHaveURL(/\/setup$/);
   await expect(page.getByText("3 of 4 steps complete")).toBeVisible();
+
+  await page.goto("/profile/ancient-ada");
+  await expect(page.getByRole("heading", { name: "Reenactment profile" })).toBeVisible();
+  await page.getByRole("link", { name: "Owned items" }).click();
+  const stash = page.getByRole("region", { name: "Browse stash" });
+  const filter = stash.getByPlaceholder("Filter items");
+  await filter.fill("sho");
+  await expect(filter).toHaveValue("sho");
+  const shoes = stash.getByRole("button", { name: /^Shoes / });
+  await shoes.scrollIntoViewIfNeeded();
+  const browsePosition = await page.evaluate(() => window.scrollY);
+  await shoes.press("Enter");
+  const details = page.getByRole("region", { name: "Stash details" });
+  await expect(details).toBeFocused();
+  await expect(details.getByRole("heading", { name: "Shoes" })).toBeVisible();
+  if (page.viewportSize()!.width < 992) {
+    await expect(stash).toBeHidden();
+    await details.getByRole("button", { name: "Back to items" }).click();
+    await expect(shoes).toBeFocused();
+    await expect(filter).toHaveValue("sho");
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeCloseTo(browsePosition, 0);
+    await expect(stash.getByRole("button", { name: /My kit/ })).toHaveAttribute("aria-pressed", "true");
+    await shoes.click();
+  }
+  await details.getByRole("link", { name: "Open item" }).click();
+  await expect(page.getByRole("region", { name: "Evidence" }).getByRole("button", { name: "Add source" })).toBeVisible();
+  await page.getByRole("button", { name: "Back to items" }).click();
+  await expect(filter).toHaveValue("sho");
+  await expect(shoes).toBeFocused();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeCloseTo(browsePosition, 0);
+  await page.goto("/library/source/shoes-source");
+  await expect(page.getByRole("heading", { name: "Excavated shoes" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Source facts" }).getByText("Museum Store")).toBeVisible();
 });

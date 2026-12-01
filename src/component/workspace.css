@@ -80,6 +80,13 @@
   gap: 0.65rem 1rem;
 }
 
+.workspace-facts {
+  display: grid;
+  grid-template-columns: minmax(6rem, max-content) minmax(0, 1fr);
+  gap: 0.55rem 0.85rem;
+}
+.workspace-facts dd { margin: 0; }
+
 .workspace-actions {
   display: flex;
   align-items: center;
@@ -106,6 +113,7 @@
 
 @media (min-width: 992px) {
   .workspace-split { grid-template-columns: minmax(14rem, 28%) minmax(0, 1fr); }
+  .workspace-split--empty { grid-template-columns: minmax(0, 1fr); }
   .workspace-index {
     position: sticky;
     top: 1rem;
