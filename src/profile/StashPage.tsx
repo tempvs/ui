@@ -3,6 +3,7 @@ import { useIntl } from "react-intl";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import PageLayout from "../component/PageLayout";
+import { profileSetupPath } from "../onboarding/profileSetupPath";
 import { PageColumn, PageColumns } from "../component/PageColumns";
 import SectionBreadcrumb from "../component/SectionBreadcrumb";
 import Spinner from "../component/Spinner";
@@ -201,7 +202,7 @@ function StashPage() {
           />
         ),
         rightContent: isEditable && searchParams.get("setup") === "item" ? (
-          <Link className="btn btn-outline-dark" to="/">Back to setup</Link>
+          <Link className="btn btn-outline-dark" to={profileSetupPath}>Back to setup</Link>
         ) : isEditable ? (
           <Link
             className="btn btn-outline-dark"

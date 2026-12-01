@@ -24,8 +24,6 @@ import {
   fetchClubProfiles,
   fetchCurrentUserInfo,
   fetchUserProfileByUserId,
-  getOnboardingPreferences,
-  getOnboardingStatus,
   getProfileAvatar,
 } from "../profile/profileApi";
 import {
@@ -52,7 +50,6 @@ type HeaderState = {
   showProfileNavigationCoachmark: boolean;
   profileNavigationCoachmarkId: string;
   showProfilePickerCoachmark: boolean;
-  onboardingIncomplete: boolean;
 };
 
 type HeaderProps = {
@@ -62,7 +59,6 @@ type HeaderProps = {
 };
 
 class HeaderContent extends Component<HeaderProps, HeaderState> {
-  private onboardingRequest = 0;
   private sessionRequest = 0;
   private ownedProfilesRequest = 0;
   private mounted = false;
@@ -76,7 +72,6 @@ class HeaderContent extends Component<HeaderProps, HeaderState> {
   private handlePageShow = (event: PageTransitionEvent) => {
     if (event.persisted) this.loadOAuthProfile(true);
   };
-  private completedOnboardingUserId: string | null = null;
   private oauthProfile: OauthProfile | null = null;
 
   constructor(props: HeaderProps) {
@@ -93,13 +88,11 @@ class HeaderContent extends Component<HeaderProps, HeaderState> {
       showProfileNavigationCoachmark: false,
       profileNavigationCoachmarkId: "open-current-profile",
       showProfilePickerCoachmark: false,
-      onboardingIncomplete: false,
     };
     this.loadOAuthProfile = this.loadOAuthProfile.bind(this);
     this.handleCurrentProfileChange =
       this.handleCurrentProfileChange.bind(this);
     this.reloadOwnedProfiles = this.reloadOwnedProfiles.bind(this);
-    this.reloadOnboardingStatus = this.reloadOnboardingStatus.bind(this);
     this.handleWindowFocus = this.handleWindowFocus.bind(this);
     this.handleVisibilityChange = this.handleVisibilityChange.bind(this);
   }
@@ -124,10 +117,6 @@ class HeaderContent extends Component<HeaderProps, HeaderState> {
       "tempvs:owned-profiles-changed",
       this.reloadOwnedProfiles,
     );
-    window.addEventListener(
-      "tempvs:onboarding-status-changed",
-      this.reloadOnboardingStatus,
-    );
     window.addEventListener("focus", this.handleWindowFocus);
     document.addEventListener(
       "visibilitychange",
@@ -136,12 +125,8 @@ class HeaderContent extends Component<HeaderProps, HeaderState> {
   }
 
   componentDidUpdate(previousProps: HeaderProps) {
-    // Creation and source-linking flows can finish without remounting the
-    // persistent header. Re-read when navigation completes so an earlier
-    // in-memory onboarding result cannot keep a finished member prompted.
     if (previousProps.locationPath !== this.props.locationPath) {
       this.loadOAuthProfile(true);
-      this.reloadOnboardingStatus();
     }
   }
 
@@ -154,14 +139,9 @@ class HeaderContent extends Component<HeaderProps, HeaderState> {
     this.stopSessionObservation?.();
     window.removeEventListener("storage", this.handleSessionStorage);
     window.removeEventListener("pageshow", this.handlePageShow);
-    this.onboardingRequest += 1;
     window.removeEventListener(
       "tempvs:owned-profiles-changed",
       this.reloadOwnedProfiles,
-    );
-    window.removeEventListener(
-      "tempvs:onboarding-status-changed",
-      this.reloadOnboardingStatus,
     );
     window.removeEventListener("focus", this.handleWindowFocus);
     document.removeEventListener(
@@ -172,63 +152,17 @@ class HeaderContent extends Component<HeaderProps, HeaderState> {
 
   handleWindowFocus() {
     this.loadOAuthProfile(true);
-    this.reloadOnboardingStatus();
   }
 
   handleVisibilityChange() {
     if (document.visibilityState === "visible") {
       this.loadOAuthProfile(true);
-      this.reloadOnboardingStatus();
     }
   }
 
   reloadOwnedProfiles() {
     if (this.state.currentUserId)
       this.loadOwnedProfiles(this.state.currentUserId);
-  }
-
-  reloadOnboardingStatus() {
-    const userId = this.state.currentUserId;
-    if (!userId) return;
-    const request = ++this.onboardingRequest;
-    void Promise.all([
-      getOnboardingStatus(),
-      getOnboardingPreferences().catch(() => null),
-    ])
-      .then(([status, preferences]) => {
-        if (
-          request !== this.onboardingRequest ||
-          userId !== this.state.currentUserId
-        )
-          return;
-        const counts = [
-          status.personaCount,
-          status.itemCount,
-          status.sourcedItemCount,
-          status.connectionCount,
-        ];
-        const complete = counts.every((count) => count > 0);
-        if (complete || preferences?.celebratedAt)
-          this.completedOnboardingUserId = userId;
-        this.setState({
-          // Partial reads use zero for unavailable services. They cannot prove
-          // that setup is unfinished, and must never undo known completion.
-          onboardingIncomplete:
-            this.completedOnboardingUserId !== userId &&
-            !preferences?.dismissedAt &&
-            !status.partial &&
-            counts.some((count) => count === 0),
-        });
-      })
-      // A notification must not imply incomplete setup when the status cannot
-      // be read (for example during a rolling API deployment).
-      .catch(() => {
-        if (
-          request === this.onboardingRequest &&
-          userId === this.state.currentUserId
-        )
-          this.setState({ onboardingIncomplete: false });
-      });
   }
 
   loadOAuthProfile(force = false) {
@@ -250,8 +184,6 @@ class HeaderContent extends Component<HeaderProps, HeaderState> {
     if (!result.currentUserId) {
       this.identityUserId = null;
       this.oauthProfile = null;
-      this.completedOnboardingUserId = null;
-      this.onboardingRequest++;
       this.ownedProfilesRequest++;
       this.setState({
         loggedIn: false,
@@ -262,7 +194,6 @@ class HeaderContent extends Component<HeaderProps, HeaderState> {
         currentProfileValue: null,
         currentProfilePath: "/profile",
         profileOptions: [],
-        onboardingIncomplete: false,
         showProfileNavigationCoachmark: false,
         showProfilePickerCoachmark: false,
       });
@@ -285,7 +216,6 @@ class HeaderContent extends Component<HeaderProps, HeaderState> {
       () => {
         if (this.identityUserId !== userId) return;
         this.loadOwnedProfiles(userId);
-        this.reloadOnboardingStatus();
       },
     );
   }
@@ -454,18 +384,7 @@ class HeaderContent extends Component<HeaderProps, HeaderState> {
         <Container>
           <div className="header-layout">
             <div className="header-profile-switcher">
-              <DismissibleCoachmark
-                id={`resume-onboarding-from-home:${this.state.currentUserId || "anonymous"}`}
-                placement="below"
-                visible={
-                  this.state.loggedIn === true &&
-                  this.state.onboardingIncomplete &&
-                  this.props.locationPath !== "/"
-                }
-                message="Your setup is still in progress. Select Home to continue."
-              >
-                <HomeButton to="/" attention={this.state.onboardingIncomplete} />
-              </DismissibleCoachmark>
+              <HomeButton to="/" />
               {this.state.loggedIn && (
                 <>
                   <ProfileButton

@@ -33,6 +33,7 @@ import ProfileHeaderBreadcrumb from "./components/ProfileHeaderBreadcrumb";
 import PostPanel from "../post/PostPanel";
 import { hasStagedMapAttachmentForTarget } from "../map/pendingMapAttachment";
 import { safeReturnPath } from "../auth/returnPath";
+import { isProfileSetupReturnPath, profileSetupPath } from "../onboarding/profileSetupPath";
 import {
   createClubProfile,
   createUserProfile,
@@ -960,7 +961,7 @@ class ProfilePage extends Component<ProfilePageProps, ProfilePageState> {
       window.location.replace(path && !/^\/profile\/?$/i.test(path) && returnTo ? returnTo : "/");
       return;
     }
-    if (returnTo === "/") {
+    if (isProfileSetupReturnPath(returnTo)) {
       window.location.replace(returnTo);
       return;
     }
@@ -1676,7 +1677,7 @@ class ProfilePage extends Component<ProfilePageProps, ProfilePageState> {
           ),
           rightContent:
             !isClubProfile && isEditable ? (
-              <Link className="btn btn-outline-dark" to="/?setup=1">
+              <Link className="btn btn-outline-dark" to={profileSetupPath}>
                 {this.t("profile.setupProgress.action", "Setup progress")}
               </Link>
             ) : isClubProfile && isEditable && this.state.profileId ? (

@@ -14,6 +14,7 @@ import "./App.css";
 import { PageShellContext } from "./component/PageHeader";
 import AppNotice from "./component/AppNotice";
 import Header from "./header/Header";
+import { profileSetupPath } from "./onboarding/profileSetupPath";
 import { useCurrentProfileValue } from "./profile/currentProfile";
 
 // Route modules contain the expensive editors, feeds, and MapLibre runtime.
@@ -173,6 +174,7 @@ function App() {
         <Routes>
           <Route element={<AppShell />}>
             <Route path="/" element={<HomePage />} />
+            <Route path={profileSetupPath} element={<HomePage showSetup />} />
             <Route path="/profile" element={<CurrentProfilePage />} />
             <Route
               path="/profile/user/:userId"

@@ -12,6 +12,7 @@ import { useIntl } from "react-intl";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import DefaultHourglassImage from "../component/DefaultHourglassImage";
+import { isProfileSetupReturnPath } from "../onboarding/profileSetupPath";
 import { showAppNotice } from "../component/AppNotice";
 import ConfirmationModal from "../component/ConfirmationModal";
 import DismissibleCoachmark from "../component/DismissibleCoachmark";
@@ -1197,7 +1198,7 @@ export default function StashOverview({
       setItemCreateImages([]);
       setItemCreateTarget(null);
       const returnTo = new URLSearchParams(location.search).get("returnTo");
-      if (returnTo === "/") {
+      if (isProfileSetupReturnPath(returnTo)) {
         navigate(returnTo);
         return;
       }

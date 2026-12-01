@@ -21,6 +21,7 @@ import InlineEditableText from "../component/InlineEditableText";
 import PlacePickerField from "../component/PlacePickerField";
 import SectionBreadcrumb from "../component/SectionBreadcrumb";
 import PageLayout from "../component/PageLayout";
+import { isProfileSetupReturnPath, profileSetupPath } from "../onboarding/profileSetupPath";
 import Spinner from "../component/Spinner";
 import StackedImageGallery from "../component/StackedImageGallery";
 import TextFilterInput from "../component/TextFilterInput";
@@ -636,8 +637,9 @@ function StashItemPage() {
         : linkedItem,
     );
     setProfileHasLinkedSources(true);
-    if (new URLSearchParams(location.search).get("returnTo") === "/") {
-      navigate("/");
+    const returnTo = new URLSearchParams(location.search).get("returnTo");
+    if (isProfileSetupReturnPath(returnTo)) {
+      navigate(returnTo);
       return;
     }
     if (linkedSource) {
@@ -799,7 +801,7 @@ function StashItemPage() {
         backgroundColor: "#f8f4ea",
         borderColor: "#d8c7a1",
         rightContent: isEditable && guidedSourceSetup ? (
-          <Link className="btn btn-outline-dark" to="/">Back to setup</Link>
+          <Link className="btn btn-outline-dark" to={profileSetupPath}>Back to setup</Link>
         ) : isEditable ? (
           <Link
             className="btn btn-outline-dark"

@@ -93,12 +93,18 @@ test("member setup returns to the original Library page and guides creation thro
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByRole("link", { name: "Setup progress" })).toBeVisible();
 
-  await page.goto("/");
+  await page.goto("/?setup=1");
+  await expect(page).toHaveURL(/\/setup$/);
+  await page.getByRole("link", { name: "Back to Wall" }).click();
+  await expect(page.getByRole("heading", { name: "Your wall" })).toBeVisible();
+  await page.getByRole("link", { name: "Profile setup" }).click();
+  await expect(page).toHaveURL(/\/setup$/);
   await page.getByRole("link", { name: "Create reenactment profile" }).click();
   const personaForm = page.getByRole("dialog");
   await personaForm.getByLabel("Name").fill("Ancient Ada");
   await personaForm.getByLabel("Period").selectOption("ANCIENT");
   await personaForm.getByRole("button", { name: "Create reenactment profile" }).click();
+  await expect(page).toHaveURL(/\/setup$/);
   await expect(page.getByText("1 of 4 steps complete")).toBeVisible();
 
   await page.getByRole("link", { name: "Add an item" }).click();
@@ -106,10 +112,12 @@ test("member setup returns to the original Library page and guides creation thro
   await page.getByRole("dialog").getByRole("button", { name: "Create collection" }).click();
   await page.getByLabel("Item name").fill("Shoes");
   await page.getByRole("dialog").getByRole("button", { name: "Add item" }).click();
+  await expect(page).toHaveURL(/\/setup$/);
   await expect(page.getByText("2 of 4 steps complete")).toBeVisible();
 
   await page.getByRole("button", { name: "Add a Library source" }).click();
   const sourcePicker = page.getByRole("dialog", { name: "Link existing sources from the library" });
   await sourcePicker.getByRole("button", { name: "Link Excavated shoes" }).click();
+  await expect(page).toHaveURL(/\/setup$/);
   await expect(page.getByText("3 of 4 steps complete")).toBeVisible();
 });

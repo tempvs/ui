@@ -6,9 +6,9 @@ test.beforeAll(async () => {
   bundle = await buildFixture("library-journey");
 });
 
-test("public profile setup fixture shares expanded and compact progress without extra status reads", async ({ page }, testInfo) => {
+test("the Wall header opens the profile setup guide and reflects its progress", async ({ page }, testInfo) => {
   let statusReads = 0;
-  await page.route("**/onboarding-fixture", (route) => route.fulfill({
+  await page.route(/\/$/, (route) => route.fulfill({
     contentType: "text/html",
     body: '<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div><script src="/library-fixture.js"></script>',
   }));
@@ -19,14 +19,22 @@ test("public profile setup fixture shares expanded and compact progress without 
     if (pathname === "/api/profile/profile/onboarding-status") {
       statusReads++;
       body = { personaCount: 1, itemCount: 1, sourcedItemCount: 0, connectionCount: 0 };
-    } else if (pathname === "/api/profile/profile/onboarding-preferences") body = {};
-    else if (pathname === "/api/profile/club-profile") body = [{ id: "persona-1", type: "CLUB" }];
+    } else if (pathname === "/api/profile/user-profile") {
+      body = { id: "member-1", type: "USER" };
+    } else if (pathname === "/api/profile/club-profile") {
+      body = [{ id: "persona-1", type: "CLUB" }];
+    }
     await route.fulfill({ json: body });
   });
-  await page.goto("/onboarding-fixture");
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Your wall" })).toBeVisible();
+  const header = page.locator(".tempvs-section-header");
+  await expect(header.getByRole("progressbar", { name: "Profile setup" })).toHaveAttribute("aria-valuenow", "50");
+  await header.getByRole("link", { name: "Profile setup" }).click();
+  await expect(page).toHaveURL(/\/setup$/);
   await expect(page.getByRole("progressbar", { name: "Profile setup" })).toHaveAttribute("aria-valuenow", "50");
   await expect(page.getByText("2 of 4 steps complete")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Go to my Wall" })).toBeInViewport();
+  await expect(page.getByRole("link", { name: "Back to Wall" })).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const checklist = page.getByRole("region", { name: "Setup checklist" });
   const community = checklist.getByRole("button", { name: "Connect with the community" });
@@ -42,12 +50,14 @@ test("public profile setup fixture shares expanded and compact progress without 
     await expect(community).toHaveAttribute("aria-current", "true");
   }
   await page.screenshot({ path: testInfo.outputPath("profile-guide.png"), fullPage: true });
-  await page.getByRole("button", { name: "Go to my Wall" }).click();
-  await expect(page.getByRole("button", { name: "Resume setup" })).toBeVisible();
-  await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "50");
-  expect(statusReads).toBe(1);
+  await page.getByRole("link", { name: "Back to Wall" }).click();
+  await expect(page.getByRole("heading", { name: "Your wall" })).toBeVisible();
+  await expect(header.getByRole("link", { name: "Profile setup" })).toBeVisible();
+  await expect(header.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "50");
+  await expect(page.getByRole("heading", { name: "Find your community" })).toBeVisible();
+  expect(statusReads).toBe(3);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await page.screenshot({ path: testInfo.outputPath("profile-resume.png"), fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath("wall-profile-setup.png"), fullPage: true });
 });
 
 test("Library progress lives on the catalogue until completion and the guide remains available", async ({

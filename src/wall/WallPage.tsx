@@ -35,9 +35,11 @@ function clubProfiles(userId: string) {
 export default function WallPage({
   userId,
   emptyContent,
+  headerActions,
 }: {
   userId: string;
   emptyContent?: React.ReactNode;
+  headerActions?: React.ReactNode;
 }) {
   const currentProfileValue = useCurrentProfileValue();
   const [profileId, setProfileId] = useState<string | null>(null);
@@ -193,7 +195,7 @@ export default function WallPage({
   };
 
   return (
-    <PageLayout header={{ title: "Wall" }}>
+    <PageLayout header={{ title: "Wall", rightContent: headerActions }}>
       <div className="wall-page">
         <div className="wall-header">
           <div>

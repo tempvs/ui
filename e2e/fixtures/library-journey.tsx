@@ -11,7 +11,8 @@ createRoot(document.getElementById("root")!).render(
   <IntlProvider locale="en" messages={{}} onError={() => undefined}>
     <BrowserRouter>
       <Routes>
-        <Route path="/onboarding-fixture" element={<OnboardingHome userId="profile-learner" />} />
+        <Route path="/" element={<OnboardingHome key="wall" userId="profile-learner" />} />
+        <Route path="/setup" element={<OnboardingHome key="setup" userId="profile-learner" showSetup />} />
         <Route path="/library" element={<LibraryPage />} />
         <Route path="/library/guide" element={<LibraryPage view="guide" />} />
         <Route path="/library/proposals" element={<LibraryPage view="pending-proposals" />} />

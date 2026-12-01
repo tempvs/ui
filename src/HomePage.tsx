@@ -1,13 +1,16 @@
 import React, { useEffect, useState } from "react";
 import { Col, Container, Row } from "react-bootstrap";
-import { Navigate } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 
 import AuthPanel from "./auth/AuthPanel";
+import { memberProfileSetupPath } from "./auth/returnPath";
 import { fetchCurrentUserInfo, fetchUserProfileByUserId } from "./profile/profileApi";
 import Spinner from "./component/Spinner";
 import OnboardingHome from "./onboarding/OnboardingHome";
+import { profileSetupPath } from "./onboarding/profileSetupPath";
 
-export default function HomePage() {
+export default function HomePage({ showSetup = false }: { showSetup?: boolean }) {
+  const [searchParams] = useSearchParams();
   const [userId, setUserId] = useState<string | null>();
   const [profileMissing, setProfileMissing] = useState(false);
   const [profileChecked, setProfileChecked] = useState(false);
@@ -54,8 +57,9 @@ export default function HomePage() {
         <Spinner size="sm" />
       </div>
     );
-  if (userId && profileMissing) return <Navigate replace to="/profile" />;
-  if (userId) return <OnboardingHome key={userId} userId={userId} />;
+  if (userId && !showSetup && searchParams.get("setup") === "1") return <Navigate replace to={profileSetupPath} />;
+  if (userId && profileMissing) return <Navigate replace to={memberProfileSetupPath(showSetup ? profileSetupPath : "/")} />;
+  if (userId) return <OnboardingHome key={`${userId}:${showSetup}`} userId={userId} showSetup={showSetup} />;
   return (
     <Container fluid className="home-shell px-4 px-xl-5">
       <Row className="home-landing-row">
