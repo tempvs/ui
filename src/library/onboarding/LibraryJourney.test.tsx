@@ -8,10 +8,12 @@ import {
   cleanup,
   within,
 } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import LibrarySectionHeader from "../components/LibrarySectionHeader";
 import LibraryJourney, {
   LibraryHint,
   LibraryJourneyProvider,
+  LibraryJourneySummary,
   librarySteps,
   useLibraryJourneyViewer,
 } from "./LibraryJourney";
@@ -25,6 +27,7 @@ jest.mock("../libraryApi", () => ({ getLibraryViewer: jest.fn() }));
 let sequence = 0;
 let userId = "";
 beforeEach(() => {
+  jest.useFakeTimers();
   userId = `journey-${++sequence}`;
   sessionStorage.clear();
   (getLibraryViewer as jest.Mock).mockResolvedValue({
@@ -42,13 +45,20 @@ beforeEach(() => {
       }),
     });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  jest.clearAllTimers();
+  jest.useRealTimers();
+});
 const progressReads = () => (fetch as jest.Mock).mock.calls.filter(([, options]) => !options?.method || options.method === "GET").length;
-function mount(path = "/", recommendTopic = false) {
+function mount(path = "/library/guide") {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <LibraryJourneyProvider>
-        <LibraryJourney recommendTopic={recommendTopic} />
+        <Routes>
+          <Route path="/library" element={<><LibrarySectionHeader title="Library" variant="landing" /><LibraryJourneySummary /></>} />
+          <Route path="/library/guide" element={<LibraryJourney />} />
+        </Routes>
         <LibraryHint topic="proposal" priority={5} message="Create a proposal">
           <button>+</button>
         </LibraryHint>
@@ -122,17 +132,16 @@ test("server completion suppresses tooltips before any hint can flash", async ()
   expect(screen.queryByText("Review a proposal")).not.toBeInTheDocument();
 });
 
-test("hiding the guide suppresses every hint; help can be reopened", async () => {
+test("hint preferences persist when leaving and reopening the guide", async () => {
   mount();
   await screen.findByText("Create a proposal");
-  fireEvent.click(screen.getByRole("button", { name: "Open Library guide" }));
   fireEvent.click(screen.getByRole("button", { name: "Hide hints" }));
-  fireEvent.click(screen.getByRole("button", { name: "Close Library guide" }));
+  fireEvent.click(screen.getByRole("link", { name: "All periods" }));
   expect(screen.queryByText("Create a proposal")).not.toBeInTheDocument();
   expect(
     screen.queryByRole("heading", { name: "Review independently" }),
   ).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Open Library guide" }));
+  fireEvent.click(screen.getByRole("link", { name: "Library guide" }));
   fireEvent.click(screen.getByRole("button", { name: "Review independently" }));
   await screen.findByRole("heading", { name: "Review independently" });
   expect(screen.queryByText("Create a proposal")).not.toBeInTheDocument();
@@ -143,7 +152,6 @@ test("hiding the guide suppresses every hint; help can be reopened", async () =>
 test("experienced members can mark a topic known without performing an action", async () => {
   mount();
   await screen.findByText("Create a proposal");
-  fireEvent.click(screen.getByRole("button", { name: "Open Library guide" }));
   fireEvent.click(screen.getByRole("button", { name: "Propose or amend a source" }));
   const detail = screen.getByRole("region", { name: "Library topic details" });
   fireEvent.click(within(detail).getByRole("button", { name: "I already know this" }));
@@ -168,7 +176,7 @@ test("promotion introduces new role steps without erasing reader progress", asyn
   const layout = (viewer: LibraryViewer) => (
     <MemoryRouter>
       <LibraryJourneyProvider>
-        <LibraryJourney />
+        <LibraryJourneySummary />
         <RefreshViewer viewer={viewer} />
       </LibraryJourneyProvider>
     </MemoryRouter>
@@ -182,11 +190,12 @@ test("promotion introduces new role steps without erasing reader progress", asyn
       hidden: true,
     }),
   );
+  expect(screen.queryByRole("complementary", { name: "Library setup progress" })).not.toBeInTheDocument();
   view.rerender(layout({ userId, roles: ["LIBRARY_SCRIBE"] }));
-  fireEvent.click(screen.getByRole("button", { name: "Open Library guide" }));
-  await screen.findByRole("heading", { name: "Propose or amend a source" });
+  await screen.findByText("Propose or amend a source");
   expect(screen.getByText("3 of 8 topics learned")).toBeInTheDocument();
   expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "38");
+  expect(screen.getByRole("link", { name: "Continue Library guide" })).toHaveAttribute("href", "/library/guide?topic=proposal");
   expect(screen.getByText("You have 5 new contributor topics. Your previous progress is saved.")).toBeInTheDocument();
 });
 
@@ -204,24 +213,23 @@ test.each([
   expect(progressReads()).toBe(1);
 });
 
-test("compact guides keep their percentage and known topics stay available for reference", async () => {
+test("the landing progress panel opens the next topic on the guide page", async () => {
   (fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ learned: ["browse", "workflow"] }) });
-  mount("/library/period/ancient");
+  mount("/library");
   await screen.findByText("2 of 8 topics learned");
   expect(screen.queryByRole("heading", { name: "Open a source" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Open Library guide" }));
+  fireEvent.click(screen.getByRole("link", { name: "Continue Library guide" }));
   const topics = screen.getByRole("region", { name: "Library topics" });
   expect(within(topics).getAllByRole("listitem")).toHaveLength(8);
   expect(within(topics).getByRole("button", { name: "Browse a period Learned" })).toBeInTheDocument();
   expect(within(topics).getByRole("button", { name: "Open a source Next topic" })).toHaveAttribute("aria-current", "true");
-  fireEvent.click(screen.getByRole("button", { name: "Close Library guide" }));
+  expect(screen.getByRole("region", { name: "Library topic details" })).toHaveFocus();
   expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "25");
 });
 
-test("an unlearned browse topic still links back from other Library pages", async () => {
-  mount("/library/period/ancient");
+test("the browse topic links to the catalogue from the guide page", async () => {
+  mount();
   await screen.findByText("0 of 8 topics learned");
-  fireEvent.click(screen.getByRole("button", { name: "Open Library guide" }));
   expect(screen.getByRole("link", { name: "Browse periods" })).toHaveAttribute("href", "/library#library-periods");
 });
 
@@ -248,37 +256,51 @@ test("account changes load the new account's progress without carrying learning 
   const layout = (viewer: LibraryViewer) => <MemoryRouter><LibraryJourneyProvider><LibraryJourney /><RefreshViewer viewer={viewer} /></LibraryJourneyProvider></MemoryRouter>;
   const view = render(layout(reader));
   await screen.findByText("0 of 3 topics learned");
-  fireEvent.click(screen.getByRole("button", { name: "Open Library guide" }));
-  expect(screen.getByRole("region", { name: "Library topics" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Open a source" }));
+  expect(screen.getByRole("heading", { name: "Open a source" })).toBeInTheDocument();
   act(() => updateLibraryLearning(userId, { learned: ["browse", "source", "workflow"] }));
   view.rerender(layout({ userId: `${userId}-other`, roles: [] }));
   await screen.findByText("0 of 3 topics learned");
-  expect(screen.queryByRole("region", { name: "Library topics" })).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Browse a period" })).toBeInTheDocument();
   expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "0");
   expect(progressReads()).toBe(2);
 });
 
-test("the landing recommends one topic and keeps the full guide closed", async () => {
-  mount("/library", true);
+test("the landing recommends one topic and links to the full guide", async () => {
+  mount("/library");
   await screen.findByText("Browse a period");
   expect(screen.queryByRole("region", { name: "Library topics" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Open Library guide" }));
+  fireEvent.click(screen.getByRole("link", { name: "Library guide" }));
   expect(screen.getByRole("link", { name: "Browse periods" })).toHaveAttribute("href", "/library#library-periods");
   fireEvent.click(screen.getByRole("button", { name: "Propose or amend a source" }));
   expect(screen.getByRole("link", { name: "Choose a period" })).toHaveAttribute("href", "/library#library-periods");
 });
 
-test("complete guides stay quiet and can be reopened for reference", async () => {
+test("completed progress stays off the catalogue and the guide remains available", async () => {
   const learned = librarySteps({ userId, roles: ["LIBRARY_SCRIBE"] }).map((step) => step.id);
   (fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ learned }) });
   mount();
   await screen.findByText("8 of 8 topics learned");
   expect(screen.getByText(/Library guide complete/)).toBeInTheDocument();
   expect(screen.queryByText("Create a proposal")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Open Library guide" }));
+  fireEvent.click(screen.getByRole("link", { name: "All periods" }));
+  expect(screen.queryByRole("complementary", { name: "Library setup progress" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("link", { name: "Library guide" }));
   const topics = screen.getByRole("region", { name: "Library topics" });
   expect(within(topics).getAllByText("Learned")).toHaveLength(8);
   expect(screen.queryByRole("button", { name: "I already know this" })).not.toBeInTheDocument();
+});
+
+test("signed-out readers can open the reference without creating progress", async () => {
+  (getLibraryViewer as jest.Mock).mockResolvedValue(null);
+  mount("/library/guide?topic=proposal");
+  const topics = await screen.findByRole("region", { name: "Library topics" });
+  expect(within(topics).getAllByRole("listitem")).toHaveLength(3);
+  expect(screen.getByRole("heading", { name: "Browse a period" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "I already know this" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 test("unavailable progress shows no percentage or hints", async () => {

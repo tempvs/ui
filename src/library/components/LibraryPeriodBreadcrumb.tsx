@@ -29,7 +29,7 @@ export default function LibraryPeriodBreadcrumb({
     <SectionBreadcrumb
       className="ms-auto"
       items={[
-        { label: "Library", to: "/library" },
+        { label: "All periods", to: "/library" },
         {
           label: getPeriodLabel(intl, period),
           to: `/library/period/${period.toLowerCase()}`,

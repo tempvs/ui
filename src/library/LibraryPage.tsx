@@ -1,7 +1,5 @@
 import React from "react";
-import LibraryJourney, {
-  LibraryJourneyProvider,
-} from "./onboarding/LibraryJourney";
+import LibraryJourney, { LibraryJourneyProvider } from "./onboarding/LibraryJourney";
 
 import LibraryAdminPage from "./pages/LibraryAdminPage";
 import LibrarySourceProposalsPage from "./pages/LibrarySourceProposalsPage";
@@ -14,6 +12,7 @@ import LibrarySourceChangesetPage from "./pages/LibrarySourceChangesetPage";
 
 type LibraryView =
   | "landing"
+  | "guide"
   | "period"
   | "source"
   | "source-edit"
@@ -29,13 +28,14 @@ type LibraryPageProps = {
 export default function LibraryPage({ view = "landing" }: LibraryPageProps) {
   return (
     <LibraryJourneyProvider>
-      {view !== "landing" && <LibraryJourney />}
       <LibraryViewContent view={view} />
     </LibraryJourneyProvider>
   );
 }
 
 function LibraryViewContent({ view }: { view: LibraryView }) {
+  if (view === "guide") return <LibraryJourney />;
+
   if (view === "period") {
     return <LibraryPeriodPage />;
   }

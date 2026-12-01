@@ -50,7 +50,7 @@ test("public profile setup fixture shares expanded and compact progress without 
   await page.screenshot({ path: testInfo.outputPath("profile-resume.png"), fullPage: true });
 });
 
-test("public Library guide fixture keeps plus hints visible, dismissible, and account progress cached", async ({
+test("Library progress lives on the catalogue until completion and the guide remains available", async ({
   page,
 }, testInfo) => {
   const progress = {
@@ -68,7 +68,7 @@ test("public Library guide fixture keeps plus hints visible, dismissible, and ac
   };
   let reads = 0;
   let writes = 0;
-  await page.route("**/library", (route) =>
+  await page.route((url) => ["/library", "/library/guide"].includes(url.pathname), (route) =>
     route.fulfill({
       contentType: "text/html",
       body: '<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div><script src="/library-fixture.js"></script>',
@@ -105,10 +105,10 @@ test("public Library guide fixture keeps plus hints visible, dismissible, and ac
   await page.goto("/library");
   await expect(page.getByText("7 of 8 topics learned")).toBeVisible();
   await expect(page.getByRole("progressbar", { name: "Library guide" })).toHaveAttribute("aria-valuenow", "88");
-  await expect(page.getByRole("button", { name: "Open Library guide" })).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("link", { name: "Library guide", exact: true })).toHaveAttribute("href", "/library/guide");
+  await expect(page.getByRole("link", { name: "Continue Library guide" })).toHaveAttribute("href", "/library/guide?topic=proposal");
+  await expect(page.getByRole("link", { name: "Browse periods" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Historical periods" })).toBeInViewport();
-  await page.getByRole("link", { name: "Choose a period" }).click();
-  await expect(page.getByRole("region", { name: "Browse historical periods" })).toBeFocused();
   await page.screenshot({
     path: testInfo.outputPath("library-guide.png"),
     fullPage: true,
@@ -120,8 +120,9 @@ test("public Library guide fixture keeps plus hints visible, dismissible, and ac
   ).toBe(true);
   await page.locator('a[href="/library/period/ancient"]').click();
   const plus = page.getByRole("button", { name: "Create source", exact: true });
-  await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "88");
-  await expect(page.getByRole("button", { name: "Open Library guide" })).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "Library guide" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Library guide", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "All periods" })).toHaveAttribute("href", "/library");
   await expect(plus).toBeVisible();
   // A pulsing target deliberately never meets Playwright's stable-element check.
   await plus.evaluate((button) => button.scrollIntoView({ block: "center" }));
@@ -205,10 +206,7 @@ test("public Library guide fixture keeps plus hints visible, dismissible, and ac
     await plus.evaluate((button) => getComputedStyle(button).animationName),
   ).toBe("none");
   await expect.poll(() => writes).toBe(1);
-  await page
-    .getByRole("link", { name: "Library", exact: true })
-    .first()
-    .click();
+  await page.getByRole("link", { name: "All periods" }).click();
   await expect(page.getByText("7 of 8 topics learned")).toBeVisible();
   expect(reads).toBe(1);
   expect(progress.dismissedHints).toContain("proposal");
@@ -216,14 +214,15 @@ test("public Library guide fixture keeps plus hints visible, dismissible, and ac
   await page.emulateMedia({ reducedMotion: "reduce" });
   const progressFill = page.getByRole("progressbar", { name: "Library guide" }).locator("span");
   await expect(progressFill).toHaveCSS("transition-duration", "0s");
-  await page.getByRole("button", { name: "Open Library guide" }).click();
+  await page.getByRole("link", { name: "Continue Library guide" }).click();
+  await expect(page).toHaveURL(/\/library\/guide\?topic=proposal$/);
   const topics = page.getByRole("region", { name: "Library topics" });
   const proposalTopic = topics.getByRole("button", { name: "Propose or amend a source Next topic" });
-  await proposalTopic.press("Enter");
   const topicDetail = page.getByRole("region", { name: "Library topic details" });
   await expect(topicDetail).toBeFocused();
   await expect(topicDetail.getByRole("heading", { name: "Propose or amend a source" })).toBeVisible();
-  await page.getByRole("complementary", { name: "Library guide" }).screenshot({ path: testInfo.outputPath("library-guide-workspace.png") });
+  await expect(topicDetail.getByRole("link", { name: "Choose a period" })).toHaveAttribute("href", "/library#library-periods");
+  await page.locator(".guide-workspace").screenshot({ path: testInfo.outputPath("library-guide-workspace.png") });
   if (page.viewportSize()!.width < 992) {
     await expect(topics).toBeHidden();
     await topicDetail.getByRole("button", { name: "Back to Library topics" }).click();
@@ -235,9 +234,14 @@ test("public Library guide fixture keeps plus hints visible, dismissible, and ac
   await page.keyboard.press("Enter");
   await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100");
   await expect(page.getByText(/Library guide complete/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Open Library guide" })).toBeFocused();
+  await expect(topicDetail).toBeFocused();
   await expect.poll(() => writes).toBe(2);
   expect(reads).toBe(1);
+  await page.getByRole("link", { name: "All periods" }).click();
+  await expect(page.getByRole("heading", { name: "Historical periods" })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Library setup progress" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Library guide", exact: true }).click();
+  await expect(page.getByText("8 of 8 topics learned")).toBeVisible();
   await page.reload();
   await expect(page.getByText("8 of 8 topics learned")).toBeVisible();
   await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100");

@@ -8,7 +8,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { getLibraryViewer, type LibraryViewer } from "../libraryApi";
 import {
   canAccessLibraryAdministration,
@@ -16,8 +16,10 @@ import {
   getRoles,
 } from "../libraryRoles";
 import DismissibleCoachmark from "../../component/DismissibleCoachmark";
+import Spinner from "../../component/Spinner";
 import OnboardingProgress from "../../onboarding/OnboardingProgress";
 import GuideWorkspace from "../../onboarding/GuideWorkspace";
+import LibrarySectionHeader from "../components/LibrarySectionHeader";
 import {
   libraryLearningSnapshot,
   loadLibraryLearning,
@@ -46,7 +48,7 @@ export function libraryAudience(viewer: LibraryViewer): LibraryAudience {
   return canEditSource(viewer) ? "contributor" : "reader";
 }
 
-export const libraryPeriodsPath = "/library#library-periods";
+const libraryPeriodsPath = "/library#library-periods";
 
 export function librarySteps(viewer: LibraryViewer): Step[] {
   const steps: Step[] = [
@@ -128,6 +130,7 @@ export function librarySteps(viewer: LibraryViewer): Step[] {
 type Hint = { topic: LibraryTopic; priority: number };
 type JourneyContext = {
   viewer: LibraryViewer;
+  viewerReady: boolean;
   refreshViewer: (viewer: LibraryViewer) => void;
   ready: boolean;
   failed: boolean;
@@ -167,11 +170,12 @@ export function LibraryJourneyProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const [viewer, setViewer] = useState<LibraryViewer>(null);
+  const [viewer, setViewer] = useState<LibraryViewer | undefined>();
   const [, render] = useState(0);
   const [hints, setHints] = useState<Record<string, Hint>>({});
   const refreshViewer = useCallback((value: LibraryViewer) => {
     setViewer((current) =>
+      current !== undefined &&
       current?.userId === value?.userId &&
       JSON.stringify(current?.roles) === JSON.stringify(value?.roles)
         ? current
@@ -196,7 +200,9 @@ export function LibraryJourneyProvider({
         if (!live) return;
         refreshViewer(value);
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (live) setViewer((current) => current ?? null);
+      });
     return () => {
       live = false;
       setLibraryLearningUser(null);
@@ -210,7 +216,7 @@ export function LibraryJourneyProvider({
       return next;
     });
   }, []);
-  const audience = libraryAudience(viewer);
+  const audience = libraryAudience(viewer ?? null);
   const snapshot = viewer ? libraryLearningSnapshot(viewer.userId) : null;
   const learned = snapshot?.progress.learned || [];
   const dismissed = snapshot?.progress.dismissedHints || [];
@@ -227,7 +233,8 @@ export function LibraryJourneyProvider({
   return (
     <Context.Provider
       value={{
-        viewer,
+        viewer: viewer ?? null,
+        viewerReady: viewer !== undefined,
         refreshViewer,
         ready: Boolean(snapshot?.ready),
         failed: Boolean(snapshot?.failed),
@@ -316,49 +323,38 @@ export function LibraryHint({
   );
 }
 
-export default function LibraryJourney({
-  recommendTopic = false,
-}: {
-  recommendTopic?: boolean;
-}) {
-  const journey = useContext(Context);
-  if (!journey?.viewer) return null;
-  const { viewer, ready, failed, hidden, learned } = journey;
+function libraryProgress(steps: Step[], learned: LibraryTopic[]) {
+  const completed = new Set(learned);
+  return {
+    completed,
+    completeCount: steps.filter((step) => completed.has(step.id)).length,
+    nextTopic: steps.find((step) => !completed.has(step.id)),
+  };
+}
 
+export function LibraryJourneySummary() {
+  const journey = useContext(Context);
+  if (!journey?.viewer || !journey.ready) return null;
   return (
-    <LibraryJourneyContent
-      key={viewer.userId}
-      viewer={viewer}
-      ready={ready}
-      failed={failed}
-      hidden={hidden}
-      learned={learned}
-      recommendTopic={recommendTopic}
+    <LibraryJourneySummaryContent
+      key={journey.viewer.userId}
+      viewer={journey.viewer}
+      learned={journey.learned}
     />
   );
 }
 
-function LibraryJourneyContent({
+function LibraryJourneySummaryContent({
   viewer,
-  ready,
-  failed,
-  hidden,
   learned,
-  recommendTopic,
-}: Pick<JourneyContext, "ready" | "failed" | "hidden" | "learned"> & {
+}: {
   viewer: NonNullable<LibraryViewer>;
-  recommendTopic: boolean;
+  learned: LibraryTopic[];
 }) {
-  const [expanded, setExpanded] = useState(false);
-  const [initialTopic, setInitialTopic] = useState<LibraryTopic>();
   const [roleNotice, setRoleNotice] = useState("");
-  const detailsId = useId();
   const previousTopics = useRef<LibraryTopic[] | null>(null);
-  const toggle = useRef<HTMLButtonElement>(null);
-  const libraryLanding = useLocation().pathname.replace(/\/+$/, "") === "/library";
   const steps = useMemo(() => librarySteps(viewer), [viewer]);
   useEffect(() => {
-    if (!ready) return;
     const previous = previousTopics.current;
     const topics = steps.map((step) => step.id);
     if (previous) {
@@ -367,118 +363,108 @@ function LibraryJourneyContent({
       else if (previous.length !== topics.length) setRoleNotice("");
     }
     previousTopics.current = topics;
-  }, [ready, steps]);
-  const completed = new Set(learned);
-  const audience = libraryAudience(viewer);
-  const complete = ready && steps.every((step) => completed.has(step.id));
-  const completeCount = steps.filter((step) => completed.has(step.id)).length;
-  const nextTopic = steps.find((step) => !completed.has(step.id));
-  const recommended = recommendTopic && ready && !hidden && !expanded ? nextTopic : undefined;
-  const actionLink = (step: Step) => step.to && (
-    <Link
-      className="btn btn-dark workspace-primary btn-sm"
-      to={step.to}
-      onClick={step.to === libraryPeriodsPath && libraryLanding ? () => setExpanded(false) : undefined}
-    >
-      {step.action}
-    </Link>
-  );
+  }, [steps]);
+  const { completeCount, nextTopic } = libraryProgress(steps, learned);
+  if (!nextTopic) return null;
+
   return (
-    <aside className={`library-journey${recommendTopic ? " library-journey--landing" : " mx-4 mx-xl-5"}`} aria-label="Library guide">
-      <div className="workspace-surface library-journey-summary">
-        <header className="workspace-toolbar workspace-heading library-journey-heading">
-          <div>
-            <h2>Library guide</h2>
-            <span className="workspace-status">
-              {{ reader: "Reader", contributor: "Scribe", archivarius: "Archivarius", admin: "Admin" }[audience]}
-            </span>
-          </div>
-          <button
-            ref={toggle}
-            type="button"
-            className="btn btn-outline-dark btn-sm"
-            aria-expanded={expanded}
-            aria-controls={detailsId}
-            onClick={() => {
-              setInitialTopic(undefined);
-              setExpanded(!expanded);
-            }}
-          >
-            {expanded ? "Close Library guide" : "Open Library guide"}
-          </button>
+    <aside className="workspace-surface library-journey-summary" aria-label="Library setup progress">
+      <div className="workspace-toolbar workspace-heading library-journey-next">
+        <span><span className="workspace-status" data-tone="pending">Next topic</span> <strong>{nextTopic.title}</strong></span>
+        <Link className="btn btn-dark workspace-primary btn-sm" to={`/library/guide?topic=${nextTopic.id}`}>
+          Continue Library guide
+        </Link>
+      </div>
+      <div className="library-journey-progress">
+        <OnboardingProgress completed={completeCount} total={steps.length} label="Library guide" countLabel="topics learned" compact showPercentage={false} />
+        {roleNotice && <p className="library-journey-notice" role="status">{roleNotice}</p>}
+      </div>
+    </aside>
+  );
+}
+
+export default function LibraryJourney() {
+  const journey = useContext(Context);
+  const [searchParams] = useSearchParams();
+  const viewer = journey?.viewer ?? null;
+  const userId = viewer?.userId;
+  const audience = libraryAudience(viewer);
+  const roleLabel = { reader: "Reader", contributor: "Scribe", archivarius: "Archivarius", admin: "Admin" }[audience];
+  const steps = librarySteps(viewer);
+  const { completed, completeCount, nextTopic } = libraryProgress(steps, journey?.learned ?? []);
+  const initialDetailId = steps.find((step) => step.id === searchParams.get("topic"))?.id;
+
+  return (
+    <div className="page-layout-content library-guide px-4 px-xl-5 pb-4">
+      <LibrarySectionHeader title="Library guide" variant="guide" />
+      <section className="workspace-surface library-guide-summary" aria-labelledby="library-guide-title">
+        <header className="workspace-toolbar workspace-heading library-guide-heading">
+          <h1 id="library-guide-title" className="h4 mb-0">Library guide</h1>
+          {journey?.viewerReady && <span className="workspace-status">{roleLabel}</span>}
         </header>
-        <div className="library-journey-progress">
-          <OnboardingProgress completed={completeCount} total={steps.length} label="Library guide" countLabel="topics learned" compact showPercentage={false} status={ready ? "ready" : failed ? "unavailable" : "loading"} />
-          {failed && <button className="btn btn-link btn-sm px-0" type="button" onClick={() => void loadLibraryLearning(viewer.userId)}>Retry progress</button>}
-          {roleNotice && <p className="library-journey-notice" role="status">{roleNotice}</p>}
-          {complete && !expanded && <p className="library-journey-notice">Library guide complete.</p>}
-        </div>
-        {recommended && (
-          <div className="library-journey-next">
-            <span><span className="workspace-status" data-tone="pending">Next topic</span> <strong>{recommended.title}</strong></span>
-            {recommended.id !== "browse" && (recommended.to ? actionLink(recommended) : (
-              <button className="btn btn-dark workspace-primary btn-sm" type="button" onClick={() => {
-                setInitialTopic(recommended.id);
-                setExpanded(true);
-              }}>Read topic</button>
-            ))}
+        {userId && (
+          <div className="library-journey-progress">
+            <OnboardingProgress completed={completeCount} total={steps.length} label="Library guide" countLabel="topics learned" compact showPercentage={false} status={journey?.ready ? "ready" : journey?.failed ? "unavailable" : "loading"} />
+            {journey?.failed && <button className="btn btn-link btn-sm px-0" type="button" onClick={() => void loadLibraryLearning(userId)}>Retry progress</button>}
+            {journey?.ready && !nextTopic && <p className="library-journey-notice" role="status">Library guide complete.</p>}
           </div>
         )}
-      </div>
-      <div id={detailsId} hidden={!expanded}>
-        {expanded && (
-          <GuideWorkspace
-            listLabel="Library topics"
-            detailLabel="Library topic details"
-            backLabel="Back to Library topics"
-            recommendedId={nextTopic?.id}
-            initialDetailId={initialTopic}
-            entries={steps.map((step) => ({
-              ...step,
-              status: completed.has(step.id) ? { label: "Learned", tone: "positive" as const }
-                : step === nextTopic ? { label: "Next topic", tone: "pending" as const }
-                : undefined,
-            }))}
-            toolbar={(
-              <div className="workspace-heading align-items-center">
-                <strong>Topics</strong>
+      </section>
+
+      {journey?.viewerReady ? (
+        <GuideWorkspace
+          key={`${userId ?? "reader"}:${initialDetailId ?? ""}`}
+          listLabel="Library topics"
+          detailLabel="Library topic details"
+          backLabel="Back to Library topics"
+          recommendedId={nextTopic?.id}
+          initialDetailId={initialDetailId}
+          entries={steps.map((step) => ({
+            ...step,
+            status: completed.has(step.id) ? { label: "Learned", tone: "positive" as const }
+              : userId && step === nextTopic ? { label: "Next topic", tone: "pending" as const }
+              : undefined,
+          }))}
+          toolbar={(
+            <div className="workspace-heading align-items-center">
+              <strong>Topics</strong>
+              {userId && (
                 <button
                   type="button"
                   className="btn btn-outline-dark btn-sm"
-                  onClick={() => updateLibraryLearning(viewer.userId, { audience, hidden: !hidden })}
-                >{hidden ? "Show hints" : "Hide hints"}</button>
-              </div>
-            )}
-            renderDetail={(step, select) => (
+                  onClick={() => updateLibraryLearning(userId, { audience, hidden: !journey.hidden })}
+                >{journey.hidden ? "Show hints" : "Hide hints"}</button>
+              )}
+            </div>
+          )}
+          renderDetail={(step, select) => {
+            const canAcknowledge = userId && !completed.has(step.id);
+            return (
               <>
                 <header className="workspace-heading">
-                  <h3>{step.title}</h3>
+                  <h2>{step.title}</h2>
                   {step.status && <span className="workspace-status" data-tone={step.status.tone}>{step.status.label}</span>}
                 </header>
                 <p className="guide-detail-copy">{step.copy}</p>
-                {(!completed.has(step.id) || step.to) && (
+                {(canAcknowledge || step.to) && (
                   <footer className="workspace-actions">
-                    {!completed.has(step.id) && (
+                    {canAcknowledge && (
                       <button type="button" className={`btn btn-sm ${step.to ? "btn-outline-dark" : "btn-dark"}`} onClick={() => {
                         const next = steps.find((candidate) => candidate.id !== step.id && !completed.has(candidate.id));
-                        updateLibraryLearning(viewer.userId, { learned: [step.id] });
-                        if (next) select(next.id);
-                        else {
-                          setExpanded(false);
-                          toggle.current?.focus();
-                        }
+                        updateLibraryLearning(userId, { learned: [step.id] });
+                        select(next?.id ?? step.id);
                       }}>
                         {step.id === "workflow" || step.id === "overrides" ? "Got it" : "I already know this"}
                       </button>
                     )}
-                    {actionLink(step)}
+                    {step.to && <Link className="btn btn-dark btn-sm" to={step.to}>{step.action}</Link>}
                   </footer>
                 )}
               </>
-            )}
-          />
-        )}
-      </div>
-    </aside>
+            );
+          }}
+        />
+      ) : <Spinner size="sm" />}
+    </div>
   );
 }

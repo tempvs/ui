@@ -194,6 +194,7 @@ function App() {
               element={<StashItemPage />}
             />
             <Route path="/library" element={<LibraryPage />} />
+            <Route path="/library/guide" element={<LibraryPage view="guide" />} />
             <Route
               path="/library/admin"
               element={<Navigate replace to="/library/admin/members" />}

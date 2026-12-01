@@ -12,6 +12,9 @@ test("public discovery pages stay reachable without a member session", async ({ 
     await page.goto(path);
     await expect(page.locator("main, .page-layout-content, .map-page").first()).toBeVisible();
   }
+  await page.goto("/library/guide");
+  await expect(page.getByRole("heading", { name: "Library guide" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Library topics" })).toBeVisible();
 });
 
 test("member setup returns to the original Library page and guides creation through the source picker", async ({ page }) => {

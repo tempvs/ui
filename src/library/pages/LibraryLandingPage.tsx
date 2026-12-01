@@ -15,9 +15,9 @@ import {
   updateRoleRequest,
 } from "../libraryApi";
 import LibrarySectionHeader from "../components/LibrarySectionHeader";
-import LibraryJourney, {
+import {
   LibraryHint,
-  libraryPeriodsPath,
+  LibraryJourneySummary,
   useLibraryJourneyViewer,
 } from "../onboarding/LibraryJourney";
 import { PERIODS } from "../libraryShared";
@@ -191,18 +191,15 @@ export default function LibraryLandingPage() {
       <Row className="g-4 align-items-start">
         <Col lg={12}>
           <div className="d-flex flex-column gap-3">
-            <header className="library-catalogue-heading">
-              <div>
-                <h1 className="mb-2">
-                  <FormattedMessage id="periods.title" defaultMessage="Historical periods" />
-                </h1>
-                <p className="text-muted small mb-0">
-                  Explore historical sources and images by era. Periods follow mainly European conventions and can overlap.
-                </p>
-              </div>
-              <Link className="btn btn-dark" to={libraryPeriodsPath}>Browse periods</Link>
+            <header>
+              <h1 className="mb-2">
+                <FormattedMessage id="periods.title" defaultMessage="Historical periods" />
+              </h1>
+              <p className="text-muted small mb-0">
+                Explore historical sources and images by era. Periods follow mainly European conventions and can overlap.
+              </p>
             </header>
-            <LibraryJourney recommendTopic />
+            <LibraryJourneySummary />
             <Row className="g-3" id="library-periods" ref={periodGrid} tabIndex={-1} role="region" aria-label="Browse historical periods">
               {periods.map((period) => (
                 <Col md={6} xl={4} key={period}>
