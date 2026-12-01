@@ -774,9 +774,9 @@ function StashItemPage() {
                     to: `/stash/${profile.alias || profile.id}?group=${item.itemGroup.id}`,
                     switcher: {
                       id: "item-collection-switcher",
-                      emptyLabel: t(
-                        "profile.stash.collectionsEmpty",
-                        "No collections",
+                      label: t(
+                        "profile.stash.switchCollection",
+                        "Switch collection",
                       ),
                       items: collectionGroups.map((group) => ({
                         key: group.id,

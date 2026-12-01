@@ -17,7 +17,7 @@ type ProfileHeaderBreadcrumbProps = {
   siblingClubProfiles?: ClubProfile[];
   getCanonicalProfilePath: ProfilePathBuilder;
   getPeriodLabel: PeriodLabelResolver;
-  emptyLabel?: React.ReactNode;
+  switcherLabel: string;
 };
 
 function buildProfilePath(getCanonicalProfilePath: ProfilePathBuilder, profile: ClubProfile): string {
@@ -31,12 +31,21 @@ export default function ProfileHeaderBreadcrumb({
   siblingClubProfiles = [],
   getCanonicalProfilePath,
   getPeriodLabel,
-  emptyLabel,
+  switcherLabel,
 }: ProfileHeaderBreadcrumbProps) {
   const currentLabel = buildClubProfileLabel(currentProfile, getPeriodLabel);
   const currentItem = {
     label: currentLabel,
     to: buildProfilePath(getCanonicalProfilePath, currentProfile),
+    switcher: {
+      id: 'club-profile-switcher',
+      label: switcherLabel,
+      items: siblingClubProfiles.map(clubProfile => ({
+        key: clubProfile.id,
+        label: buildClubProfileLabel(clubProfile, getPeriodLabel),
+        to: buildProfilePath(getCanonicalProfilePath, clubProfile),
+      })),
+    },
   };
 
   return (
@@ -45,15 +54,6 @@ export default function ProfileHeaderBreadcrumb({
         ...(ownerLink && ownerLabel ? [{ label: ownerLabel, to: ownerLink }] : []),
         currentItem,
       ]}
-      switcher={{
-        id: 'club-profile-switcher',
-        emptyLabel,
-        items: siblingClubProfiles.map(clubProfile => ({
-          key: clubProfile.id,
-          label: buildClubProfileLabel(clubProfile, getPeriodLabel),
-          to: buildProfilePath(getCanonicalProfilePath, clubProfile),
-        })),
-      }}
     />
   );
 }

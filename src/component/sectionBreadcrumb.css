@@ -1,0 +1,87 @@
+.section-breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.4rem;
+  line-height: 1.35;
+}
+
+.section-breadcrumb-crumb {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.35rem;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.section-breadcrumb-separator {
+  flex: none;
+  color: #766a56;
+}
+
+.breadcrumb-switcher { flex: none; }
+
+.breadcrumb-switcher-toggle {
+  display: inline-grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #b7ad9b;
+  border-radius: 0.35rem !important;
+  background: #fffefa;
+  color: #35523d;
+}
+
+.breadcrumb-switcher-toggle:hover,
+.breadcrumb-switcher-toggle[aria-expanded="true"] {
+  background: #e9eee3;
+  border-color: #58705b;
+}
+
+.breadcrumb-switcher-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+
+.breadcrumb-switcher .dropdown-menu {
+  min-width: min(12rem, calc(100vw - 1rem));
+  max-width: min(23rem, calc(100vw - 1rem));
+  max-height: min(60vh, 24rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-color: #ded8cb;
+  border-radius: 0.5rem !important;
+  background: #fffefa;
+  box-shadow: 0 0.4rem 1.2rem rgb(31 38 35 / 16%);
+}
+
+.breadcrumb-switcher .dropdown-item {
+  display: flex;
+  align-items: center;
+  min-height: 2.25rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.breadcrumb-switcher .dropdown-item.active {
+  background: #e9eee3;
+  color: #284633;
+  font-weight: 600;
+}
+
+.breadcrumb-switcher-toggle:focus-visible,
+.breadcrumb-switcher .dropdown-item:focus-visible {
+  outline: 2px solid #48604c;
+  outline-offset: -2px;
+}
+
+.tempvs-section-header-title > :has(.section-breadcrumb) { max-width: 100%; }
+
+@media (min-width: 768px) {
+  .tempvs-section-header:has(.section-breadcrumb),
+  .tempvs-section-header-row:has(.section-breadcrumb) { height: auto; }
+}
+
+@media (max-width: 767.98px), (pointer: coarse) {
+  .breadcrumb-switcher-toggle { width: 44px; height: 44px; }
+  .breadcrumb-switcher .dropdown-item { min-height: 44px; }
+}

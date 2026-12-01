@@ -1655,9 +1655,9 @@ class ProfilePage extends Component<ProfilePageProps, ProfilePageState> {
               siblingClubProfiles={siblingClubProfiles}
               getCanonicalProfilePath={this.getCanonicalProfilePath.bind(this)}
               getPeriodLabel={this.getPeriodLabel.bind(this)}
-              emptyLabel={this.t(
-                "profile.clubProfiles.noneOther",
-                "No other reenactment profiles",
+              switcherLabel={this.t(
+                "profile.breadcrumb.switchReenactment",
+                "Switch reenactment profile",
               )}
             />
           ) : (

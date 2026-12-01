@@ -35,6 +35,7 @@ export default function LibraryPeriodBreadcrumb({
           to: `/library/period/${period.toLowerCase()}`,
           switcher: {
             id: `library-period-switcher-${variant}`,
+            label: intl.formatMessage({ id: "library.breadcrumb.switchPeriod", defaultMessage: "Switch period" }),
             items: PERIODS.map((entry) => ({
               key: entry,
               label: getPeriodLabel(intl, entry),

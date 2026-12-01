@@ -164,9 +164,9 @@ function StashPage() {
                 to: buildCanonicalProfilePath(profile),
                 switcher: {
                   id: "stash-club-profile-switcher",
-                  emptyLabel: t(
-                    "profile.clubProfiles.noneOther",
-                    "No other reenactment profiles",
+                  label: t(
+                    "profile.breadcrumb.switchReenactment",
+                    "Switch reenactment profile",
                   ),
                   items: siblingClubProfiles.map((clubProfile) => ({
                     key: clubProfile.id,
@@ -183,9 +183,9 @@ function StashPage() {
                     to: `/stash/${profile.alias || profile.id}?group=${activeGroup.id}`,
                     switcher: {
                       id: "stash-collection-switcher",
-                      emptyLabel: t(
-                        "profile.stash.collectionsEmpty",
-                        "No collections",
+                      label: t(
+                        "profile.stash.switchCollection",
+                        "Switch collection",
                       ),
                       items: groups.map((group) => ({
                         key: group.id,
