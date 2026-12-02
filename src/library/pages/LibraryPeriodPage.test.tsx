@@ -54,34 +54,18 @@ test("counts the review queue even when no sources have been published", async (
   expect(api.getPendingSourceChangesets).toHaveBeenCalledWith({
     period: "MODERN",
     limit: 40,
-    nextToken: undefined,
   });
   expect(api.findSources).toHaveBeenCalledTimes(1);
 });
 
-test("counts all queue pages, including pages emptied by the period filter", async () => {
-  api.getPendingSourceChangesets
-    .mockResolvedValueOnce({
-      ok: true,
-      data: { content: [{}, {}], nextToken: "page-2" },
-    })
-    .mockResolvedValueOnce({
-      ok: true,
-      data: { content: [], nextToken: "page-3" },
-    })
-    .mockResolvedValueOnce({
-      ok: true,
-      data: { content: [{}], nextToken: null },
-    });
-  mount();
-  expect(
-    await screen.findByRole("link", { name: "Pending proposals (3)" }),
-  ).toBeInTheDocument();
-  expect(api.getPendingSourceChangesets).toHaveBeenNthCalledWith(3, {
-    period: "MODERN",
-    limit: 40,
-    nextToken: "page-3",
+test("leaves the count off when the queue has more pages", async () => {
+  api.getPendingSourceChangesets.mockResolvedValueOnce({
+    ok: true,
+    data: { content: [{}, {}], nextToken: "page-2" },
   });
+  mount();
+  expect(await screen.findByRole("link", { name: "Pending proposals" })).toBeInTheDocument();
+  expect(api.getPendingSourceChangesets).toHaveBeenCalledTimes(1);
 });
 
 test("shows zero only after the queue has loaded successfully", async () => {

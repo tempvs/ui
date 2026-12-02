@@ -146,7 +146,7 @@ test("source profiles are read from the stash usage endpoint", async () => {
     expect.objectContaining({ id: "profile-uuid", alias: "example-company" }),
   ]);
   expect(fetchMock).toHaveBeenCalledWith(
-    "/api/stash/source/source-uuid/profiles",
+    "/api/stash/source/source-uuid/profiles?limit=20",
     {},
   );
 });

@@ -12,6 +12,7 @@ import MultiImageFilePicker from "../../component/MultiImageFilePicker";
 import PlacePickerField from "../../component/PlacePickerField";
 import ResultSortSelect from "../../component/ResultSortSelect";
 import TextFilterInput from "../../component/TextFilterInput";
+import { getImageThumbnails, type ImageThumbnail } from "../../image/imageApi";
 import type { MapPlace } from "../../map/mapApi";
 import { getErrorMessage } from "../../util/errors";
 import { prepareImageFile } from "../../util/fileUtils";
@@ -19,11 +20,9 @@ import {
   amendSourceChangeset,
   createSource,
   findSources,
-  getSourceImages,
   getPendingSourceChangesets,
   getLibraryViewer,
   LibrarySource,
-  LibrarySourceImage,
   uploadSourceChangesetImage,
 } from "../libraryApi";
 import LibraryPeriodBreadcrumb from "../components/LibraryPeriodBreadcrumb";
@@ -48,7 +47,7 @@ export default function LibraryPeriodPage() {
   const [nextToken, setNextToken] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [sourcePreviewImages, setSourcePreviewImages] = useState<
-    Record<string | number, LibrarySourceImage | null>
+    Record<string, ImageThumbnail | null>
   >({});
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -166,27 +165,7 @@ export default function LibraryPeriodPage() {
       setSourcePreviewImages({});
       setUserInfo(viewer);
 
-      const previewEntries = await Promise.all(
-        nextSources.map(async (source) => {
-          try {
-            const imageResult = await getSourceImages(source.id);
-            if (!imageResult.ok || !Array.isArray(imageResult.data)) {
-              return [source.id, null] as const;
-            }
-            return [
-              source.id,
-              imageResult.data.find(
-                (image) => image.id === source.coverImageId,
-              ) ||
-                imageResult.data[0] ||
-                null,
-            ] as const;
-          } catch (previewError) {
-            return [source.id, null] as const;
-          }
-        }),
-      );
-      setSourcePreviewImages(Object.fromEntries(previewEntries));
+      setSourcePreviewImages(await loadSourcePreviews(nextSources));
     } catch (fetchError) {
       setError(getErrorMessage(fetchError));
     } finally {
@@ -226,29 +205,8 @@ export default function LibraryPeriodPage() {
       const nextSources = result.data || [];
       setSources((current) => [...current, ...nextSources]);
       setNextToken(result.nextToken);
-      const previewEntries = await Promise.all(
-        nextSources.map(async (source) => {
-          try {
-            const imageResult = await getSourceImages(source.id);
-            return [
-              source.id,
-              imageResult.ok
-                ? imageResult.data?.find(
-                    (image) => image.id === source.coverImageId,
-                  ) ||
-                  imageResult.data?.[0] ||
-                  null
-                : null,
-            ] as const;
-          } catch {
-            return [source.id, null] as const;
-          }
-        }),
-      );
-      setSourcePreviewImages((current) => ({
-        ...current,
-        ...Object.fromEntries(previewEntries),
-      }));
+      const previews = await loadSourcePreviews(nextSources);
+      setSourcePreviewImages((current) => ({ ...current, ...previews }));
     } catch (fetchError) {
       setError(getErrorMessage(fetchError));
     } finally {
@@ -273,25 +231,15 @@ export default function LibraryPeriodPage() {
 
     let active = true;
     setPendingProposalCount(null);
-    void (async () => {
-      let nextPageToken: string | null | undefined;
-      let count = 0;
-      try {
-        do {
-          const result = await getPendingSourceChangesets({
-            period: periodCode,
-            limit: 40,
-            nextToken: nextPageToken || undefined,
-          });
-          if (!result.ok) throw new Error("Unable to load pending proposals.");
-          count += result.data?.content?.length || 0;
-          nextPageToken = result.data?.nextToken;
-        } while (nextPageToken && active);
-        if (active) setPendingProposalCount(count);
-      } catch {
-        if (active) setPendingProposalCount(null);
-      }
-    })();
+    void getPendingSourceChangesets({
+      period: periodCode,
+      limit: 40,
+    }).then((result) => {
+      if (!active || !result.ok || result.data?.nextToken) return;
+      setPendingProposalCount(result.data?.content?.length || 0);
+    }).catch(() => {
+      // The review queue link remains available when the count is unavailable.
+    });
 
     return () => {
       active = false;
@@ -758,4 +706,15 @@ function toMapRange(from: HistoricalYearInput, to: HistoricalYearInput) {
     ...(fromYear !== undefined ? { from: fromYear } : {}),
     ...(toYear !== undefined ? { to: toYear } : {}),
   };
+}
+
+async function loadSourcePreviews(sources: LibrarySource[]) {
+  const thumbnails = await getImageThumbnails(
+    sources.map((source) => ({
+      resourceType: "source",
+      resourceId: source.id,
+      preferredImageId: source.coverImageId || undefined,
+    })),
+  ).catch(() => []);
+  return Object.fromEntries(thumbnails.map(({ resourceId, image }) => [resourceId, image]));
 }

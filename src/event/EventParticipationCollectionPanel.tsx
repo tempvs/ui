@@ -19,6 +19,7 @@ type Props = {
   loading?: boolean;
   error?: string;
   onRetry?: () => void;
+  headerAction?: React.ReactNode;
   renderActions?: (application: EventApplication, profile: Profile) => React.ReactNode;
   renderClubActions?: (club: Club, applications: EventApplication[]) => React.ReactNode;
 };
@@ -37,6 +38,7 @@ export default function EventParticipationCollectionPanel({
   loading = false,
   error = '',
   onRetry,
+  headerAction,
   renderActions,
   renderClubActions,
 }: Props) {
@@ -88,6 +90,7 @@ export default function EventParticipationCollectionPanel({
     noMatchesText={noMatchesText}
     error={error}
     onRetry={onRetry}
+    headerAction={headerAction}
     className="event-participation-panel"
     contentRegionLabel={title}
   />;

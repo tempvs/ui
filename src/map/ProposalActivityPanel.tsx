@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Button, Form } from "react-bootstrap";
 import { Link } from "react-router-dom";
 
@@ -8,6 +8,7 @@ import {
   type MapPlaceProposalActivity,
 } from "./mapApi";
 import { getUserProfilesByUserIds } from "../profile/profileApi";
+import usePagedList from "../util/usePagedList";
 import { buildProfileLabel } from "../profile/currentProfile";
 import type { Profile } from "../profile/profileTypes";
 
@@ -20,29 +21,17 @@ export default function ProposalActivityPanel({
   proposalId: string;
   proposalName: string;
 }) {
-  const [activity, setActivity] = useState<MapPlaceProposalActivity[]>([]);
   const [error, setError] = useState("");
   const [comment, setComment] = useState("");
   const [sending, setSending] = useState(false);
   const [profiles, setProfiles] = useState<Record<string, Profile>>({});
 
-  useEffect(() => {
-    let active = true;
-    setError("");
-    void listMapPlaceProposalActivity(proposalId)
-      .then((items) => {
-        if (active) setActivity(items);
-      })
-      .catch((caught: unknown) => {
-        if (active)
-          setError(
-            (caught as Error).message || "Unable to load proposal discussion.",
-          );
-      });
-    return () => {
-      active = false;
-    };
-  }, [proposalId]);
+  const readActivity = useCallback((cursor: string | undefined, signal: AbortSignal) =>
+    listMapPlaceProposalActivity(proposalId, cursor, signal), [proposalId]);
+  const { items: activity, setItems: setActivity, loading, hasMore, error: readError, loadMore } =
+    usePagedList(readActivity);
+  const ordered = [...new Map(activity.map((entry) => [entry.id, entry])).values()]
+    .sort((left, right) => left.occurredAt.localeCompare(right.occurredAt) || left.id.localeCompare(right.id));
 
   useEffect(() => {
     const userIds = Array.from(
@@ -78,9 +67,9 @@ export default function ProposalActivityPanel({
   return (
     <div className="mt-3" aria-label="Private proposal discussion">
       <strong className="small">Review history</strong>
-      {error && <p className="small text-danger mb-1">{error}</p>}
+      {(error || readError) && <p className="small text-danger mb-1">{error || readError} {readError && <Button variant="link" onClick={loadMore}>Retry</Button>}</p>}
       <ul className="list-unstyled small mb-2">
-        {activity.map((entry, index) => (
+        {ordered.map((entry, index) => (
           <li key={entry.id} className="border-top py-1">
             <strong>{activityLabel(entry.kind)}</strong>
             <span className="text-muted"> by </span>
@@ -105,9 +94,9 @@ export default function ProposalActivityPanel({
                     </>
                   )}
                 </div>
-                {previousRevision(activity, index) && (
+                {previousRevision(ordered, index) && (
                   <RevisionDiff
-                    previous={previousRevision(activity, index)!}
+                    previous={previousRevision(ordered, index)!}
                     next={entry.revision}
                   />
                 )}
@@ -116,6 +105,7 @@ export default function ProposalActivityPanel({
           </li>
         ))}
       </ul>
+      {hasMore && <Button size="sm" variant="outline-dark" className="mb-2" disabled={loading} onClick={loadMore}>Load more history</Button>}
       <div className="d-flex gap-2">
         <Form.Control
           aria-label={`Comment on ${proposalName}`}

@@ -114,7 +114,7 @@ jest.mock("./mapApi", () => ({
   }) => place.alias || place.publicId || place.id,
   mapPlacePath: (place: { id: string; publicId?: string; alias?: string }) =>
     `/map/place/${place.alias || place.publicId || place.id}`,
-  listMyMapPlaceProposals: jest.fn().mockResolvedValue([]),
+  listMyMapPlaceProposals: jest.fn().mockResolvedValue({ content: [] }),
   saveMapSnapshot: jest.fn(),
 }));
 
@@ -409,7 +409,7 @@ beforeEach(() => {
   });
   mockNearbyMapPlaces.mockResolvedValue([]);
   mockNearbyMapEntitiesPage.mockResolvedValue({ items: [] });
-  mockListMyMapPlaceProposals.mockResolvedValue([]);
+  mockListMyMapPlaceProposals.mockResolvedValue({ content: [], nextToken: undefined });
   mockLoadSharedMapScope.mockResolvedValue({ markers: [], connections: [] });
   mockLoadOwnedMapContent.mockResolvedValue({ markers: [], connections: [] });
   mockSaveMapSnapshot.mockResolvedValue({} as never);
@@ -902,7 +902,7 @@ test("lets a geography reviewer reach map administration", async () => {
   });
   mockNearbyMapPlaces.mockResolvedValue([]);
   mockNearbyMapEntitiesPage.mockResolvedValue({ items: [] });
-  mockListMyMapPlaceProposals.mockResolvedValue([]);
+  mockListMyMapPlaceProposals.mockResolvedValue({ content: [], nextToken: undefined });
 
   render(
     <MemoryRouter>

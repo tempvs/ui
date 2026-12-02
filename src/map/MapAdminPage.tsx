@@ -493,6 +493,8 @@ function MapRoleAdminPanel({
   viewerUserId?: string;
 }) {
   const [requests, setRequests] = useState<MapRoleRequest[]>([]);
+  const [nextMemberCursor, setNextMemberCursor] = useState<string>();
+  const [loadingMoreMembers, setLoadingMoreMembers] = useState(false);
   const [members, setMembers] = useState<MapRoleMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [nextRequestCursor, setNextRequestCursor] = useState<
@@ -514,8 +516,9 @@ function MapRoleAdminPanel({
         if (!active) return;
         setRequests(requestPage.items);
         setNextRequestCursor(requestPage.nextCursor);
-        setMembers(loadedMembers);
-        void hydrateMemberProfiles(loadedMembers);
+        setMembers(loadedMembers.content);
+        setNextMemberCursor(loadedMembers.nextToken);
+        void hydrateMemberProfiles(loadedMembers.content);
       })
       .catch((caught: unknown) => {
         if (active)
@@ -570,8 +573,9 @@ function MapRoleAdminPanel({
       );
       if (action === "approve") {
         const freshMembers = await listMapRoleMembers();
-        setMembers(freshMembers);
-        void hydrateMemberProfiles(freshMembers);
+        setMembers(freshMembers.content);
+      setNextMemberCursor(freshMembers.nextToken);
+        void hydrateMemberProfiles(freshMembers.content);
       }
     } catch (caught) {
       setError(
@@ -579,6 +583,24 @@ function MapRoleAdminPanel({
       );
     } finally {
       setProcessingId(null);
+    }
+  };
+
+  const loadMoreMembers = async () => {
+    if (!nextMemberCursor || loadingMoreMembers) return;
+    setLoadingMoreMembers(true);
+    setError("");
+    try {
+      const page = await listMapRoleMembers(nextMemberCursor);
+      setMembers((current) => [...new Map([...current, ...page.content].map((member) =>
+        [member.userId, member],
+      )).values()]);
+      setNextMemberCursor(page.nextToken);
+      void hydrateMemberProfiles(page.content);
+    } catch (cause) {
+      setError((cause as Error).message);
+    } finally {
+      setLoadingMoreMembers(false);
     }
   };
 
@@ -621,8 +643,9 @@ function MapRoleAdminPanel({
     try {
       await addMapMemberRole(profile.userId, role);
       const freshMembers = await listMapRoleMembers();
-      setMembers(freshMembers);
-      void hydrateMemberProfiles(freshMembers);
+      setMembers(freshMembers.content);
+      setNextMemberCursor(freshMembers.nextToken);
+      void hydrateMemberProfiles(freshMembers.content);
     } catch (caught) {
       setError((caught as Error).message || "Unable to assign this Map role.");
     } finally {
@@ -642,8 +665,9 @@ function MapRoleAdminPanel({
           .map((assigned) => removeMapMemberRole(member.userId, assigned)),
       );
       const freshMembers = await listMapRoleMembers();
-      setMembers(freshMembers);
-      void hydrateMemberProfiles(freshMembers);
+      setMembers(freshMembers.content);
+      setNextMemberCursor(freshMembers.nextToken);
+      void hydrateMemberProfiles(freshMembers.content);
     } catch (caught) {
       setError((caught as Error).message || "Unable to update the Map role.");
     } finally {
@@ -759,6 +783,9 @@ function MapRoleAdminPanel({
                   if (rawMember) void removeMember(rawMember);
                 }}
               />
+              {nextMemberCursor && <Button className="mt-2" variant="outline-dark" disabled={loadingMoreMembers || Boolean(assigningUserId || removingRole)} onClick={() => void loadMoreMembers()}>
+                Load more members
+              </Button>}
             </>
           )}
         </>

@@ -39,14 +39,15 @@ import {
   fetchCurrentUserInfo,
   fetchOwnerUserProfile,
   fetchProfileById,
+  getOnboardingStatus,
 } from "./profileApi";
 import {
   deleteStashItemImage,
-  getGroupItems,
   getLibrarySourcesByIds,
   getStashEntityImages,
   getStashItem,
-  getProfileStash,
+  getProfileStashPage,
+  getStashItemImagesPage,
   linkStashItemSource,
   searchLibrarySources,
   unlinkStashItemSource,
@@ -139,6 +140,10 @@ function StashItemPage() {
   const [imageDrafts, setImageDrafts] = useState<IdRecord<string>>({});
   const [imageStatuses, setImageStatuses] = useState<IdRecord<SaveStatus>>({});
   const [sources, setSources] = useState<LibrarySourceSummary[]>([]);
+  const [photoNextToken, setPhotoNextToken] = useState<string>();
+  const [loadingMorePhotos, setLoadingMorePhotos] = useState(false);
+  const [photoReadError, setPhotoReadError] = useState("");
+  const photoRead = useRef(0);
   const [profileHasLinkedSources, setProfileHasLinkedSources] = useState(true);
   const [sourceImages, setSourceImages] = useState<IdRecord<EntityImage>>({});
   const [currentUserId, setCurrentUserId] = useState<Id | null>(null);
@@ -247,6 +252,10 @@ function StashItemPage() {
 
   useEffect(() => {
     let active = true;
+    photoRead.current += 1;
+    setPhotoNextToken(undefined);
+    setLoadingMorePhotos(false);
+    setPhotoReadError("");
 
     async function load() {
       setLoaded(false);
@@ -291,16 +300,17 @@ function StashItemPage() {
         }
 
         const [nextItemImages, nextSources, nextStash] = await Promise.all([
-          getStashEntityImages("item", nextItem?.id ? [nextItem.id] : []),
+          nextItem?.id ? getStashItemImagesPage(nextItem.id) : Promise.resolve({ content: [], nextToken: undefined }),
           getLibrarySourcesByIds(nextItem?.sources || []),
-          nextProfile ? getProfileStash(nextProfile.id) : Promise.resolve(null),
+          nextProfile ? getProfileStashPage(nextProfile.id) : Promise.resolve(null),
         ]);
 
         if (!active) {
           return;
         }
 
-        const imageArray = Array.isArray(nextItemImages) ? nextItemImages : [];
+        const imageArray = nextItemImages.content;
+        setPhotoNextToken(nextItemImages.nextToken);
         setItemImages(imageArray);
         setImageDrafts(
           Object.fromEntries(
@@ -312,19 +322,23 @@ function StashItemPage() {
         );
         setImageStatuses({});
         setSources(Array.isArray(nextSources) ? nextSources : []);
-        setCollectionGroups(nextStash?.groups || []);
+        const groups = nextStash?.groups || nextStash?.content || [];
+        const currentGroup = nextItem?.itemGroup;
+        setCollectionGroups(currentGroup && !groups.some((group) => group.id === currentGroup.id)
+          ? [currentGroup, ...groups]
+          : groups);
 
-        const profileItems = await Promise.all(
-          (nextStash?.groups || []).map((group) => getGroupItems(group.id)),
-        );
-        if (!active) return;
-        setProfileHasLinkedSources(
-          profileItems.flat().some((profileItem) => (profileItem.sources || []).length > 0),
-        );
+        setProfileHasLinkedSources(true);
+        if (isProfileSetupReturnPath(new URLSearchParams(location.search).get("returnTo"))) {
+          void getOnboardingStatus().then((status) => {
+            if (active && !status.partial) setProfileHasLinkedSources(status.sourcedItemCount > 0);
+          }).catch(() => undefined);
+        }
 
         const nextSourceImages = await getStashEntityImages(
           "source",
           (nextSources || []).map((source) => source.id),
+          1,
         );
         if (!active) {
           return;
@@ -355,8 +369,33 @@ function StashItemPage() {
 
     return () => {
       active = false;
+      photoRead.current += 1;
     };
-  }, [id, itemId]);
+  }, [id, itemId, location.search]);
+
+  async function loadMorePhotos() {
+    if (!itemId || !photoNextToken || loadingMorePhotos) return;
+    const read = photoRead.current;
+    setLoadingMorePhotos(true);
+    setPhotoReadError("");
+    try {
+      const page = await getStashItemImagesPage(itemId, photoNextToken);
+      if (read !== photoRead.current) return;
+      if (page.nextToken === photoNextToken) throw new Error("The photo list did not advance.");
+      setItemImages((current) => [...new Map(
+        [...current, ...page.content].map((image) => [image.id, image]),
+      ).values()]);
+      setImageDrafts((current) => ({
+        ...Object.fromEntries(page.content.map((image) => [toRecordKey(image.id), image.description || ""])),
+        ...current,
+      }));
+      setPhotoNextToken(page.nextToken);
+    } catch {
+      if (read === photoRead.current) setPhotoReadError("Unable to load more item photos.");
+    } finally {
+      if (read === photoRead.current) setLoadingMorePhotos(false);
+    }
+  }
 
   async function refreshItemData() {
     if (!itemId) {
@@ -371,11 +410,12 @@ function StashItemPage() {
     });
 
     const [nextItemImages, nextSources] = await Promise.all([
-      getStashEntityImages("item", nextItem?.id ? [nextItem.id] : []),
+      nextItem?.id ? getStashItemImagesPage(nextItem.id) : Promise.resolve({ content: [], nextToken: undefined }),
       getLibrarySourcesByIds(nextItem?.sources || []),
     ]);
 
-    const imageArray = Array.isArray(nextItemImages) ? nextItemImages : [];
+    const imageArray = nextItemImages.content;
+    setPhotoNextToken(nextItemImages.nextToken);
     setItemImages(imageArray);
     setImageDrafts(
       Object.fromEntries(
@@ -389,6 +429,7 @@ function StashItemPage() {
     const nextSourceImages = await getStashEntityImages(
       "source",
       (nextSources || []).map((source) => source.id),
+      1,
     );
     setSourceImages(buildFirstImageMap(nextSourceImages));
   }
@@ -844,6 +885,10 @@ function StashItemPage() {
                     )}
                     className="stash-empty-image-art"
                   />
+            {photoReadError && <p role="alert" className="text-danger">{photoReadError}</p>}
+            {photoNextToken && <Button className="mt-2" size="sm" variant="outline-dark" disabled={loadingMorePhotos} onClick={() => void loadMorePhotos()}>
+              Load more photos
+            </Button>}
                 </div>
               }
             />

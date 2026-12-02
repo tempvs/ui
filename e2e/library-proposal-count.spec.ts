@@ -6,7 +6,7 @@ test.beforeAll(async () => {
   bundle = await buildFixture("library-journey");
 });
 
-test("period counter follows the review queue through empty filtered pages and publication", async ({
+test("period counter reads one queue page and only shows complete counts", async ({
   page,
 }) => {
   let published = false;
@@ -33,24 +33,13 @@ test("period counter follows the review queue through empty filtered pages and p
       expect(Number(url.searchParams.get("limit"))).toBeLessThanOrEqual(40);
       const token = url.searchParams.get("nextToken");
       tokens.push(token);
-      if (!token)
-        return route.fulfill({
-          json: {
-            content: [
-              { changeset: { kind: "CREATE", status: "PENDING" } },
-              { changeset: { kind: "UPDATE", status: "PENDING" } },
-            ],
-            nextToken: "empty-filtered-page",
-          },
-        });
-      if (token === "empty-filtered-page")
-        return route.fulfill({ json: { content: [], nextToken: "last-page" } });
       return route.fulfill({
         json: {
-          content: published
-            ? []
-            : [{ changeset: { kind: "DELETE", status: "APPROVED" } }],
-          nextToken: null,
+          content: [
+            { changeset: { kind: "CREATE", status: "PENDING" } },
+            { changeset: { kind: "UPDATE", status: "PENDING" } },
+          ],
+          nextToken: published ? null : "next-review-page",
         },
       });
     }
@@ -62,14 +51,15 @@ test("period counter follows the review queue through empty filtered pages and p
   });
   await page.goto("/library/period/modern");
   await expect(
-    page.getByRole("link", { name: "Pending proposals (3)", exact: true }),
+    page.getByRole("link", { name: "Pending proposals", exact: true }),
   ).toBeVisible();
-  expect(tokens).toEqual([null, "empty-filtered-page", "last-page"]);
+  await expect.poll(() => tokens).toEqual([null]);
   expect(legacyProposalReads).toBe(0);
   published = true;
   await page.reload();
   await expect(
     page.getByRole("link", { name: "Pending proposals (2)", exact: true }),
   ).toBeVisible();
+  expect(tokens).toEqual([null, null]);
   expect(legacyProposalReads).toBe(0);
 });

@@ -1,48 +1,46 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { useIntl } from 'react-intl';
 
 import { Id } from '../profile/profileTypes';
 import ProfileRelationshipPanel from '../profile/components/ProfileRelationshipPanel';
-import { Club, getFollowedClubs, isClubServiceUnavailable } from './clubApi';
+import { getProfileClubPage, isClubServiceUnavailable } from './clubApi';
 import ClubThumbnailList from './ClubThumbnailList';
+import usePagedList from '../util/usePagedList';
+import { Button } from 'react-bootstrap';
 
 export default function ProfileFollowedClubsPanel({ profileId, hideWhenEmpty = false }: { profileId: Id; hideWhenEmpty?: boolean }) {
   const intl = useIntl();
   const t = (key: string, defaultMessage: string) => intl.formatMessage({ id: `clubs.${key}`, defaultMessage });
-  const [clubs, setClubs] = useState<Club[]>([]);
-  const [loaded, setLoaded] = useState(false);
-  const [error, setError] = useState('');
   const [unavailable, setUnavailable] = useState(false);
-  const [revision, setRevision] = useState(0);
-
-  useEffect(() => {
-    let active = true;
-    setLoaded(false);
-    setError('');
+  const readPage = useCallback(async (token: string | undefined, signal: AbortSignal) => {
     setUnavailable(false);
-    getFollowedClubs(profileId)
-      .then(data => { if (active) setClubs(data); })
-      .catch(caught => {
-        if (!active) return;
-        if (isClubServiceUnavailable(caught)) setUnavailable(true);
-        else setError((caught as Error).message);
-      })
-      .finally(() => { if (active) setLoaded(true); });
-    return () => { active = false; };
-  }, [profileId, revision]);
-
+    try {
+      return await getProfileClubPage(profileId, 'followed-clubs', token, signal);
+    } catch (cause) {
+      if (!signal.aborted && isClubServiceUnavailable(cause)) {
+        setUnavailable(true);
+        return { content: [] };
+      }
+      throw cause;
+    }
+  }, [profileId]);
+  const { items: clubs, loading, hasMore, loadMore, error } = usePagedList(readPage);
   return <ProfileRelationshipPanel
     title={t('title', 'Clubs')}
     items={clubs}
-    loaded={loaded}
+    loaded={!loading || clubs.length > 0}
+    loadingMore={loading && clubs.length > 0}
     filterPlaceholder={t('filterFollowedClubs', 'Filter followed clubs')}
     getSearchText={club => `${club.name} ${club.alias || ''}`}
     renderItems={visibleClubs => <ClubThumbnailList clubs={visibleClubs} />}
     emptyText={t('noFollowedClubs', 'No followed clubs yet.')}
     noMatchesText={t('noMatchingFollowedClubs', 'No followed clubs match this filter.')}
     error={error}
-    onRetry={() => setRevision(value => value + 1)}
+    onRetry={loadMore}
+    headerAction={hasMore && <Button size="sm" variant="outline-dark" disabled={loading} onClick={loadMore}>
+      Load more clubs
+    </Button>}
     className={unavailable ? 'club-service-unavailable' : undefined}
-    hideWhenEmpty={hideWhenEmpty}
+    hideWhenEmpty={hideWhenEmpty && !hasMore}
   />;
 }

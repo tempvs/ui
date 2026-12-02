@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert } from "react-bootstrap";
+import { Alert, Button } from "react-bootstrap";
 import { FaTrashAlt } from "react-icons/fa";
 import { Link, useParams } from "react-router-dom";
 
@@ -9,9 +9,10 @@ import IconActionButton from "../component/IconActionButton";
 import PageLayout from "../component/PageLayout";
 import SectionBreadcrumb from "../component/SectionBreadcrumb";
 import Spinner from "../component/Spinner";
-import { deleteStashGroup, getGroupItems, getProfileStash } from "./stashApi";
+import { deleteStashGroup, getProfileStashPage } from "./stashApi";
 import { fetchCurrentUserInfo, fetchProfileById } from "./profileApi";
 import type { Id, Profile, StashGroup } from "./profileTypes";
+import usePagedList from "../util/usePagedList";
 
 const TrashIcon = FaTrashAlt as React.ComponentType<{ className?: string }>;
 
@@ -19,9 +20,6 @@ function StashAdminPage() {
   const { id = "" } = useParams();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [viewerId, setViewerId] = useState<Id | null | undefined>(undefined);
-  const [groups, setGroups] = useState<StashGroup[]>([]);
-  const [itemCounts, setItemCounts] = useState<Record<string, number>>({});
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<StashGroup | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -40,13 +38,11 @@ function StashAdminPage() {
         if (!active) return;
         setError("Reenactment profile not found.");
         setProfile(null);
-        setLoading(false);
       },
       onError: () => {
         if (!active) return;
         setError("Unable to load this reenactment profile.");
         setProfile(null);
-        setLoading(false);
       },
     });
     return () => {
@@ -54,35 +50,18 @@ function StashAdminPage() {
     };
   }, [id]);
 
-  const loadStash = useCallback(async () => {
-    if (!profile) return;
-
-    setLoading(true);
-    setError("");
-    try {
-      const stash = await getProfileStash(profile.id);
-      const nextGroups = stash.groups || [];
-      const counts = await Promise.all(
-        nextGroups.map(async (group) => [String(group.id), (await getGroupItems(group.id)).length] as const),
-      );
-      setGroups(nextGroups);
-      setItemCounts(Object.fromEntries(counts));
-    } catch {
-      setError("Unable to load this club stash.");
-    } finally {
-      setLoading(false);
-    }
-  }, [profile]);
-
-  useEffect(() => {
-    if (profile) void loadStash();
-  }, [loadStash, profile]);
-
   const canManage = Boolean(
     profile?.type === "CLUB" &&
       viewerId &&
       String(profile.userId) === String(viewerId),
   );
+  const profileId = profile?.id;
+  const readGroups = useCallback(async (nextToken?: string) => {
+    const page = await getProfileStashPage(profileId!, nextToken);
+    return { content: page.groups || page.content || [], nextToken: page.nextToken };
+  }, [profileId]);
+  const { items: groups, setItems: setGroups, loading, error: readError, hasMore, loadMore } =
+    usePagedList(readGroups, canManage);
   const profilePath = profile ? `/profile/${profile.alias || profile.id}` : `/profile/${id}`;
   const stashPath = profile ? `/stash/${profile.alias || profile.id}` : `/stash/${id}`;
   const label = profile
@@ -96,7 +75,7 @@ function StashAdminPage() {
     try {
       await deleteStashGroup(deleteTarget.id);
       setDeleteTarget(null);
-      await loadStash();
+      setGroups((current) => current.filter((group) => group.id !== deleteTarget.id));
     } catch {
       setError("Unable to delete this collection.");
     } finally {
@@ -125,7 +104,7 @@ function StashAdminPage() {
         borderColor: "#d8c7a1",
       }}
     >
-      {loading || viewerId === undefined ? (
+      {(!profile && !error) || viewerId === undefined ? (
         <Spinner />
       ) : error && !profile ? (
         <Alert variant="danger" className="mt-3">{error}</Alert>
@@ -140,16 +119,13 @@ function StashAdminPage() {
             Manage collections for this profile. Deleting a collection also removes
             its items, images, and source assignments; linked sources remain intact.
           </p>
-          {error && <Alert variant="danger">{error}</Alert>}
+          {(error || readError) && <Alert variant="danger">{error || readError} {readError && <Button variant="link" onClick={loadMore}>Retry</Button>}</Alert>}
           {groups.length ? (
             <div className="stash-management-list">
               {groups.map((group) => (
                 <div className="stash-management-row" key={group.id}>
                   <div>
                     <div className="fw-semibold">{group.name || "Collection"}</div>
-                    <div className="small text-muted">
-                      {itemCounts[String(group.id)] || 0} item(s)
-                    </div>
                   </div>
                   <IconActionButton
                     title="Delete collection"
@@ -163,9 +139,11 @@ function StashAdminPage() {
                 </div>
               ))}
             </div>
-          ) : (
+          ) : !hasMore && !loading && !readError ? (
             <p className="text-muted mb-0">No collections yet.</p>
-          )}
+          ) : null}
+          {loading && <Spinner size="sm" />}
+          {hasMore && <Button className="mt-3" variant="outline-dark" disabled={loading} onClick={loadMore}>Load more collections</Button>}
         </section>
       )}
       <ConfirmationModal

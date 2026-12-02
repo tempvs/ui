@@ -259,6 +259,7 @@ type LibraryRoleAuditPage = {
 type LibraryAdminMembers = {
   members?: LibraryMember[] | null;
   memberUserIds?: string[] | null;
+  nextToken?: string;
 };
 
 type LibrarySourcePage = {
@@ -481,13 +482,15 @@ export function updateAdminRoleRequest(
   >(`/api/library/library/${role}/${userId}`, { method });
 }
 
-export function getAdminMembers() {
-  return fetchJson<LibraryAdminMembers>("/api/library/library/admin/users");
+export function getAdminMembers(nextToken?: string) {
+  const query = new URLSearchParams({ limit: "20" });
+  if (nextToken) query.set("nextToken", nextToken);
+  return fetchJson<LibraryAdminMembers>(`/api/library/library/admin/users?${query}`);
 }
 
 export function setAdminMemberRole(userId: string, role: string | null) {
   return fetchJson<LibraryAdminMembers>(
-    `/api/library/library/admin/users/${userId}/role`,
+    `/api/library/library/admin/users/${userId}/role?limit=20`,
     {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -603,10 +606,11 @@ async function flushSourceReads() {
 
 export async function getSourceImages(
   sourceId: string | undefined,
-): Promise<ApiResponse<LibrarySourceImage[]>> {
+  page?: { nextToken?: string },
+): Promise<ApiResponse<LibrarySourceImage[]> & { nextToken?: string }> {
   const images: LibrarySourceImage[] = [];
-  const path = `/api/images/source/${encodeURIComponent(String(sourceId))}?limit=100`;
-  let nextToken: string | undefined;
+  const path = `/api/images/source/${encodeURIComponent(String(sourceId))}?limit=${page ? 20 : 100}`;
+  let nextToken = page?.nextToken;
   while (true) {
     const result = await fetchJson<{
       content: LibrarySourceImage[];
@@ -614,8 +618,9 @@ export async function getSourceImages(
     }>(nextToken ? `${path}&nextToken=${encodeURIComponent(nextToken)}` : path);
     if (!result.ok) return { ...result, data: [] };
     images.push(...(result.data?.content || []));
-    nextToken = result.data?.nextToken;
-    if (!nextToken) return { ...result, data: images };
+    if (page || !result.data?.nextToken) return { ...result, data: images, nextToken: result.data?.nextToken };
+    if (nextToken === result.data.nextToken) throw new Error("The image list did not advance.");
+    nextToken = result.data.nextToken;
   }
 }
 
@@ -637,16 +642,16 @@ export async function setSourceCover(
   return result;
 }
 
-export function getSourceProfiles(sourceId: string | undefined) {
-  return fetchJson<LibrarySourceProfile[]>(
-    `/api/stash/source/${sourceId}/profiles`,
-  ).then(
-    (result) =>
-      ({
-        ...result,
-        data: Array.isArray(result.data) ? result.data : [],
-      }) as ApiResponse<LibrarySourceProfile[]>,
-  );
+export function getSourceProfiles(sourceId: string | undefined, nextToken?: string) {
+  const query = new URLSearchParams({ limit: "20" });
+  if (nextToken) query.set("nextToken", nextToken);
+  return fetchJson<LibrarySourceProfile[] | { content: LibrarySourceProfile[]; nextToken?: string }>(
+    `/api/stash/source/${sourceId}/profiles?${query}`,
+  ).then((result) => ({
+    ...result,
+    data: Array.isArray(result.data) ? result.data : result.data?.content || [],
+    nextToken: Array.isArray(result.data) ? undefined : result.data?.nextToken,
+  }));
 }
 
 export async function patchSourceField(
@@ -1016,15 +1021,15 @@ export function rejectSourceProposal(
   );
 }
 
-export function getSourceChangeLog(sourceId: string | undefined) {
-  return fetchJson<{ changes?: SourceChangeLogEntry[] | null }>(
-    `/api/library/source/${sourceId}/change-log`,
-  ).then(
-    (result) =>
-      ({ ...result, data: result.data?.changes || [] }) as ApiResponse<
-        SourceChangeLogEntry[]
-      >,
-  );
+export function getSourceChangeLog(sourceId: string | undefined, nextToken?: string) {
+  const query = nextToken ? `?${new URLSearchParams({ nextToken })}` : "";
+  return fetchJson<{ changes?: SourceChangeLogEntry[] | null; nextToken?: string }>(
+    `/api/library/source/${sourceId}/change-log${query}`,
+  ).then((result) => ({
+    ...result,
+    data: result.data?.changes || [],
+    nextToken: result.data?.nextToken,
+  }));
 }
 
 export async function proposeSourceDeletion(

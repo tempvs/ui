@@ -109,9 +109,9 @@ beforeEach(() => {
   jest.clearAllMocks();
   listPendingMock.mockResolvedValue({ items: [proposal] });
   findLikelyDuplicatesMock.mockResolvedValue([]);
-  listActivityMock.mockResolvedValue([]);
+  listActivityMock.mockResolvedValue({ content: [], nextToken: undefined });
   listRoleRequestsMock.mockResolvedValue({ items: [] });
-  listRoleMembersMock.mockResolvedValue([]);
+  listRoleMembersMock.mockResolvedValue({ content: [], nextToken: undefined });
   nearbyMapPlacesMock.mockResolvedValue([]);
   jest.mocked(getUserProfilesByUserIds).mockResolvedValue([]);
 });
@@ -311,7 +311,7 @@ test("shows an immutable field diff when a proposal was amended", async () => {
     userId: "editor-1",
     roles: ["MAP_EDITOR"],
   });
-  listActivityMock.mockResolvedValue([
+  listActivityMock.mockResolvedValue({ content: [
     {
       id: "revision-1",
       placeId: "tempvs:proposal-1",
@@ -344,7 +344,7 @@ test("shows an immutable field diff when a proposal was amended", async () => {
         description: "Corrected note",
       },
     },
-  ]);
+  ], nextToken: undefined });
   renderAdmin();
 
   fireEvent.click(
@@ -390,14 +390,14 @@ test("paginates Map role requests and confirms Map member removal", async () => 
         },
       ],
     });
-  listRoleMembersMock.mockResolvedValue([
+  listRoleMembersMock.mockResolvedValue({ content: [
     {
       userId: "member-1",
       email: "member@example.test",
       name: "Map Member",
       roles: ["MAP_REVIEWER"],
     },
-  ]);
+  ], nextToken: undefined });
   removeMapMemberRoleMock.mockResolvedValue();
   renderAdmin();
 

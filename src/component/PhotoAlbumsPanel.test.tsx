@@ -19,7 +19,7 @@ test("shows a pending album image immediately and saves album metadata on blur",
     if (url === "/api/images/albums/profile/profile-1")
       return response({ content: [{ id: "album-1", name: "Summer", description: "Campaign photos" }] });
     if (url === "/api/images/lookup") return response({ content: [] });
-    if (url === "/api/images/album/album-1?limit=100") return response({ content: [] });
+    if (url === "/api/images/album/album-1?limit=20") return response({ content: [] });
     if (url.startsWith("/api/images/album/album-1?limit=1&imageIds=image-1"))
       return response({ content: [{ id: "image-1", fileName: "camp.png" }] });
     if (url === "/api/images/album/album-1")

@@ -270,10 +270,10 @@ export async function getProfileAvatar(profileId: Id): Promise<Avatar | null> {
   return data.content[0] as Avatar;
 }
 
-/** All profile pictures. The first image remains the profile's thumbnail. */
+/** The profile panel displays one current picture. */
 export async function getProfileImages(profileId: Id): Promise<Avatar[]> {
   const response = await requestJson(
-    `/api/images/profile/${profileId}?limit=100`,
+    `/api/images/profile/${profileId}?limit=1`,
   );
   const text = await response.text();
   const data = text ? JSON.parse(text) : null;
@@ -419,6 +419,17 @@ export async function getFollowingProfiles(profileId: Id) {
   }
 
   return Array.isArray(data) ? (data as Profile[]) : [];
+}
+
+export async function getFollowingProfilesPage(profileId: Id, nextToken?: string) {
+  const query = new URLSearchParams({ limit: "20" });
+  if (nextToken) query.set("nextToken", nextToken);
+  const response = await requestJson(`/api/profile/profile/${profileId}/following?${query}`);
+  if (!response.ok) throw new Error(`Request failed with status ${response.status}`);
+  const data = await response.json();
+  return Array.isArray(data)
+    ? { content: data as Profile[], nextToken: undefined }
+    : (data as { content: Profile[]; nextToken?: string });
 }
 
 export async function getFollowState(targetProfileId: Id, asProfileId: Id) {

@@ -15,6 +15,7 @@ type Props = {
   error?: string;
   onRetry?: () => void;
   onReachEnd?: () => void;
+  headerAction?: React.ReactNode;
   className?: string;
   renderActions?: (profile: Profile) => React.ReactNode;
   filter?: string;
@@ -32,6 +33,7 @@ export default function ProfileCollectionPanel({
   error = '',
   onRetry,
   onReachEnd,
+  headerAction,
   className,
   renderActions,
   filter,
@@ -53,6 +55,7 @@ export default function ProfileCollectionPanel({
     contentRegionLabel={title}
     loadingMore={loading && profiles.length > 0}
     onReachEnd={onReachEnd}
+    headerAction={headerAction}
     renderItems={visibleProfiles => <ProfileList profiles={visibleProfiles} className="club-member-list" renderActions={renderActions} />}
   />;
 }

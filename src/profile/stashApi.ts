@@ -101,16 +101,24 @@ export async function getProfileStash(profileId: Id) {
   return cachedStashRead(profileStashReads, String(profileId), () => loadProfileStash(profileId));
 }
 
+export function getStashGroup(groupId: Id) {
+  return requestJson<StashGroup & { profile?: { id?: Id } }>(`/api/stash/group/${groupId}`);
+}
+
+export async function getProfileStashPage(profileId: Id, nextToken?: string) {
+  const query = new URLSearchParams({ limit: '40' });
+  if (nextToken) query.set('nextToken', nextToken);
+  return requestJson<Stash & CursorPage<StashGroup>>(
+    `/api/stash/group/profile/${profileId}?${query}`,
+  );
+}
+
 async function loadProfileStash(profileId: Id) {
   let nextToken: string | undefined;
   let result: (Stash & CursorPage<StashGroup>) | undefined;
   const groups: StashGroup[] = [];
   do {
-    const query = new URLSearchParams({ limit: '40' });
-    if (nextToken) query.set('nextToken', nextToken);
-    const page = await requestJson<Stash & CursorPage<StashGroup>>(
-      `/api/stash/group/profile/${profileId}?${query}`,
-    );
+    const page = await getProfileStashPage(profileId, nextToken);
     result ||= page;
     groups.push(...(page.groups || page.content || []));
     nextToken = page.nextToken;
@@ -226,19 +234,25 @@ export function updateStashItemPeriod(itemId: Id, period: string) {
   });
 }
 
-export function getStashItemImages(itemId: Id) {
-  return requestJson<{ content: StashItemImage[] }>(`/api/images/item/${itemId}?limit=100`)
-    .then(page => page.content || []);
+export async function getStashItemImagesPage(itemId: Id, nextToken?: string) {
+  const query = new URLSearchParams({ limit: '20' });
+  if (nextToken) query.set('nextToken', nextToken);
+  const page = await requestJson<{ content?: EntityImage[]; nextToken?: string }>(`/api/images/item/${itemId}?${query}`);
+  return { ...page, content: (page.content || []).map((image) => ({
+    ...image,
+    entityId: image.resourceId || image.entityId || String(itemId),
+    belongsTo: image.resourceType || image.belongsTo || 'item',
+  })) };
 }
 
-export function getStashEntityImages(belongsTo: string, entityIds: Id[]) {
+export function getStashEntityImages(belongsTo: string, entityIds: Id[], limit = 100) {
   if (!entityIds.length) {
     return Promise.resolve([] as EntityImage[]);
   }
 
   return Promise.all(entityIds.map(entityId =>
     requestJson<{ content: EntityImage[] }>(
-      `/api/images/${encodeURIComponent(belongsTo)}/${entityId}?limit=100`,
+      `/api/images/${encodeURIComponent(belongsTo)}/${entityId}?limit=${limit}`,
     ).then(page => (page.content || []).map(image => ({
       ...image,
       entityId: image.resourceId || image.entityId || String(entityId),
@@ -351,8 +365,8 @@ export function getStashItem(itemId: Id) {
   return requestJson<StashItem>(`/api/stash/item/${itemId}`);
 }
 
-export function getStashItemMarkers(groupId: Id) {
-  return requestJson<StashItemMarker[]>(`/api/stash/group/${groupId}/marker`);
+export function getStashItemMarkers(groupId: Id, itemIds: Id[]) {
+  return requestJson<StashItemMarker[]>(`/api/stash/group/${groupId}/marker?${new URLSearchParams({ itemIds: itemIds.join(",") })}`);
 }
 
 export function createStashItemMarker(groupId: Id, payload: StashItemMarker) {

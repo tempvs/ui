@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Alert, Button, Form } from "react-bootstrap";
 import { Link } from "react-router-dom";
 
@@ -18,12 +18,12 @@ import { getUserProfilesByUserIds } from "../profile/profileApi";
 import { buildProfileLabel } from "../profile/currentProfile";
 import type { Profile } from "../profile/profileTypes";
 import ProposalActivityPanel from "./ProposalActivityPanel";
+import usePagedList from "../util/usePagedList";
 
 /** Focused review queue for one approved place. New-place proposals remain in
  * the global queue because they do not yet have an approved place page. */
 export default function MapPlaceProposalsPage({ id }: { id?: string }) {
   const [place, setPlace] = useState<MapPlace | null | undefined>(undefined);
-  const [proposals, setProposals] = useState<PendingMapPlace[]>([]);
   const [error, setError] = useState("");
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [profiles, setProfiles] = useState<Record<string, Profile>>({});
@@ -32,27 +32,29 @@ export default function MapPlaceProposalsPage({ id }: { id?: string }) {
 
   useEffect(() => {
     if (!id) return;
-    let active = true;
-    void Promise.all([getMapPlace(id), listPendingMapPlaces()])
-      .then(([nextPlace, page]) => {
-        if (!active) return;
-        setPlace(nextPlace);
-        setProposals(
-          page.items.filter(
-            (proposal) => proposal.targetPlaceId === nextPlace?.id,
-          ),
-        );
-      })
-      .catch((caught: unknown) => {
-        if (active)
-          setError(
-            (caught as Error).message || "Unable to load place proposals.",
-          );
-      });
-    return () => {
-      active = false;
-    };
+    const controller = new AbortController();
+    setPlace(undefined);
+    setError("");
+    void getMapPlace(id, controller.signal).then((nextPlace) => {
+      if (!controller.signal.aborted) setPlace(nextPlace);
+    }).catch((caught: Error) => {
+      if (controller.signal.aborted) return;
+      setPlace(null);
+      setError(caught.message || "Unable to load this place.");
+    });
+    return () => controller.abort();
   }, [id]);
+
+  const placeId = place?.id;
+  const readProposals = useCallback(async (cursor?: string) => {
+    const page = await listPendingMapPlaces(cursor, placeId);
+    return {
+      content: page.items.filter((proposal) => proposal.targetPlaceId === placeId),
+      nextToken: page.nextCursor,
+    };
+  }, [placeId]);
+  const { items: proposals, setItems: setProposals, loading, hasMore, error: readError, loadMore } =
+    usePagedList(readProposals, Boolean(placeId));
 
   useEffect(() => {
     void getViewer({ refreshRoles: true }).then(setViewer);
@@ -125,8 +127,8 @@ export default function MapPlaceProposalsPage({ id }: { id?: string }) {
         aria-label={`Pending proposals for ${place.canonicalName}`}
       >
         <h1>Pending proposals for {place.canonicalName}</h1>
-        {error && <Alert variant="warning">{error}</Alert>}
-        {proposals.length === 0 ? (
+        {(error || readError) && <Alert variant="warning">{error || readError} {readError && <Button variant="link" onClick={loadMore}>Retry</Button>}</Alert>}
+        {!loading && !readError && !hasMore && proposals.length === 0 ? (
           <p className="text-muted mb-0">
             No pending proposals for this place.
           </p>
@@ -164,6 +166,8 @@ export default function MapPlaceProposalsPage({ id }: { id?: string }) {
             ))}
           </ul>
         )}
+        {loading && <Spinner size="sm" />}
+        {hasMore && <Button variant="outline-dark" disabled={loading} onClick={loadMore}>Load more proposals</Button>}
       </section>
       <Link
         className="btn btn-outline-dark mt-3"

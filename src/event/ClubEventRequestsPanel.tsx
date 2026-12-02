@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Alert, Button } from 'react-bootstrap';
 import { FaCheck, FaTimes } from 'react-icons/fa';
 import { Link } from 'react-router-dom';
 
 import TextFilterInput from '../component/TextFilterInput';
 import ThumbnailList from '../component/ThumbnailList';
+import usePagedList from '../util/usePagedList';
 import { buildProfileLabel } from '../profile/currentProfile';
 import { fetchProfileById } from '../profile/profileApi';
 import ProfileThumbnailLink from '../profile/components/ProfileThumbnailLink';
@@ -40,38 +41,28 @@ function loadProfile(profileId: string): Promise<Profile | null> {
 }
 
 export default function ClubEventRequestsPanel({ clubId, reviewerProfileId }: Props) {
-  const [rows, setRows] = useState<RequestRow[]>([]);
-  const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState('');
   const [revision, setRevision] = useState(0);
-
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setError('');
-    getClubEventParticipationRequests(clubId)
-      .then(async page => {
-        const eventReads = new Map<string, Promise<TempvsEvent | null>>();
-        const profileReads = new Map<string, Promise<Profile | null>>();
-        const loaded = await Promise.all(page.content.map(async application => {
-          const eventId = String(application.eventId);
-          const profileId = application.profileId ? String(application.profileId) : '';
-          if (!eventReads.has(eventId)) eventReads.set(eventId, getEvent(eventId).catch(() => null));
-          if (profileId && !profileReads.has(profileId)) profileReads.set(profileId, loadProfile(profileId));
-          return {
-            application,
-            event: await eventReads.get(eventId)!,
-            profile: profileId ? await profileReads.get(profileId)! : null,
-          };
-        }));
-        if (active) setRows(loaded);
-      })
-      .catch(caught => { if (active) setError((caught as Error).message || 'Unable to load event participation requests.'); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [clubId, revision]);
+  const readPage = useCallback(async (nextToken: string | undefined, signal: AbortSignal) => {
+    const page = await getClubEventParticipationRequests(clubId, nextToken, signal);
+    const eventReads = new Map<string, Promise<TempvsEvent | null>>();
+    const profileReads = new Map<string, Promise<Profile | null>>();
+    const content: RequestRow[] = await Promise.all(page.content.map(async (application) => {
+      const { eventId, profileId } = application;
+      if (!eventReads.has(eventId)) eventReads.set(eventId, getEvent(eventId, signal).catch(() => null));
+      if (profileId && !profileReads.has(profileId)) profileReads.set(profileId, loadProfile(profileId));
+      return {
+        application,
+        event: (await eventReads.get(eventId)) ?? null,
+        profile: profileId ? (await profileReads.get(profileId)) ?? null : null,
+      };
+    }));
+    return { ...page, content };
+  }, [clubId]);
+  const { items: rows, setItems: setRows, loading, error: readError, hasMore, loadMore } =
+    usePagedList(readPage, true, revision);
 
   const visibleRows = useMemo(() => {
     const query = filter.trim().toLocaleLowerCase();
@@ -107,9 +98,9 @@ export default function ClubEventRequestsPanel({ clubId, reviewerProfileId }: Pr
         <Button size="sm" variant="outline-secondary" disabled={loading || busyId != null} onClick={() => setRevision(value => value + 1)}>Refresh</Button>
       </div>
     </div>
-    {error && <Alert variant="danger">{error}</Alert>}
-    {!loading && !error && rows.length === 0 && <p>No event participation requests are waiting for club approval.</p>}
-    {!loading && !error && rows.length > 0 && visibleRows.length === 0 && <p>No event requests match this filter.</p>}
+    {(error || readError) && <Alert variant="danger">{error || readError} {readError && <Button variant="link" onClick={loadMore}>Retry</Button>}</Alert>}
+    {!loading && !error && !readError && !hasMore && rows.length === 0 && <p>No event participation requests are waiting for club approval.</p>}
+    {!loading && !error && !readError && !hasMore && rows.length > 0 && visibleRows.length === 0 && <p>No event requests match this filter.</p>}
     {visibleRows.length > 0 && <ThumbnailList items={visibleRows} getKey={row => `${row.application.eventId}:${row.application.id}`}
       label="Event participation requests" className="club-member-list" renderItem={row => <>
           <div className="profile-list-entry club-event-request-entry">
@@ -123,6 +114,7 @@ export default function ClubEventRequestsPanel({ clubId, reviewerProfileId }: Pr
             <Button className="club-icon-action" size="sm" variant="outline-danger" disabled={busyId != null} aria-label="Reject event participation request" title="Reject" onClick={() => void decide(row.application, 'reject')}><RejectIcon aria-hidden="true" /></Button>
           </div>
         </>} />}
+    {hasMore && <Button size="sm" variant="outline-dark" disabled={loading} onClick={loadMore}>Load more requests</Button>}
     {loading && <p role="status">Loading event participation requests…</p>}
   </section>;
 }

@@ -284,11 +284,19 @@ export async function saveMapSnapshot(
   return (await responseJson(response)) as MapSnapshot;
 }
 
-export async function listMyMapSnapshots(): Promise<MapSnapshot[]> {
-  const response = await mapFetch("/api/map/snapshots/mine");
+async function readMapPage<T>(response: Response) {
+  const body = (await responseJson(response)) as { items?: unknown; nextCursor?: unknown } | null;
+  return {
+    content: Array.isArray(body) ? (body as T[]) : Array.isArray(body?.items) ? (body.items as T[]) : [],
+    nextToken: typeof body?.nextCursor === "string" ? body.nextCursor : undefined,
+  };
+}
+
+export async function listMyMapSnapshots(cursor?: string, signal?: AbortSignal) {
+  const query = cursor ? `?${new URLSearchParams({ cursor })}` : "";
+  const response = await mapFetch(`/api/map/snapshots/mine${query}`, { signal });
   if (!response.ok) throw new Error("Unable to load saved maps");
-  const body = (await responseJson(response)) as { items?: unknown } | null;
-  return Array.isArray(body?.items) ? (body?.items as MapSnapshot[]) : [];
+  return readMapPage<MapSnapshot>(response);
 }
 
 export async function deleteMapSnapshot(id: string): Promise<void> {
@@ -824,13 +832,13 @@ export async function requestMapRole(
   return (await responseJson(response)) as MapRoleRequest;
 }
 
-export async function listMyMapRoleRequests(): Promise<MapRoleRequest[]> {
-  const response = await mapFetch("/api/map/roles/requests/mine?limit=20");
-  if (response.status === 401)
-    throw new Error("Sign in to view Map role requests");
+export async function listMyMapRoleRequests(cursor?: string, signal?: AbortSignal) {
+  const query = new URLSearchParams({ limit: "20" });
+  if (cursor) query.set("cursor", cursor);
+  const response = await mapFetch(`/api/map/roles/requests/mine?${query}`, { signal });
+  if (response.status === 401) throw new Error("Sign in to view Map role requests");
   if (!response.ok) throw new Error("Unable to load Map role requests");
-  const body = (await responseJson(response)) as { items?: unknown } | null;
-  return Array.isArray(body?.items) ? (body?.items as MapRoleRequest[]) : [];
+  return readMapPage<MapRoleRequest>(response);
 }
 
 export async function withdrawMapRoleRequest(
@@ -896,11 +904,12 @@ export function rejectMapRoleRequest(id: string, note?: string) {
   return decideMapRoleRequest(id, "reject", note);
 }
 
-export async function listMapRoleMembers(): Promise<MapRoleMember[]> {
-  const response = await mapFetch("/api/map/admin/roles/members");
-  if (!response.ok) throw new Error("Unable to load Map role members");
-  const body = await responseJson(response);
-  return Array.isArray(body) ? (body as MapRoleMember[]) : [];
+export async function listMapRoleMembers(cursor?: string) {
+  const query = new URLSearchParams({ limit: "20" });
+  if (cursor) query.set("cursor", cursor);
+  const response = await mapFetch(`/api/map/admin/roles/members?${query}`);
+  if (!response.ok) throw new Error("Unable to load Map members");
+  return readMapPage<MapRoleMember>(response);
 }
 
 export async function addMapMemberRole(
@@ -932,16 +941,14 @@ export async function removeMapMemberRole(
 
 /** Private, author-scoped active proposals. Pending names and coordinates are
  * never returned from public place endpoints. */
-export async function listMyMapPlaceProposals(): Promise<
-  MapPlaceProposalRecord[]
-> {
-  const response = await mapFetch("/api/map/proposals/mine?limit=20");
+export async function listMyMapPlaceProposals(cursor?: string, signal?: AbortSignal, id?: string) {
+  const query = new URLSearchParams({ limit: "20" });
+  if (cursor) query.set("cursor", cursor);
+  if (id) query.set("id", id);
+  const response = await mapFetch(`/api/map/proposals/mine?${query}`, { signal });
   if (response.status === 401) throw new Error("Sign in to view proposals");
   if (!response.ok) throw new Error("Unable to load your place proposals");
-  const body = (await responseJson(response)) as { items?: unknown } | null;
-  return Array.isArray(body?.items)
-    ? (body?.items as MapPlaceProposalRecord[])
-    : [];
+  return readMapPage<MapPlaceProposalRecord>(response);
 }
 
 export async function amendMapPlaceProposal(
@@ -964,17 +971,12 @@ export async function amendMapPlaceProposal(
   return (await responseJson(response)) as MapPlaceProposalRecord;
 }
 
-export async function listMapPlaceProposalActivity(
-  id: string,
-): Promise<MapPlaceProposalActivity[]> {
-  const response = await mapFetch(
-    `/api/map/proposals/${encodeURIComponent(id)}/activity?limit=50`,
-  );
+export async function listMapPlaceProposalActivity(id: string, cursor?: string, signal?: AbortSignal) {
+  const query = new URLSearchParams({ limit: "50" });
+  if (cursor) query.set("cursor", cursor);
+  const response = await mapFetch(`/api/map/proposals/${encodeURIComponent(id)}/activity?${query}`, { signal });
   if (!response.ok) throw new Error("Unable to load proposal discussion");
-  const body = (await responseJson(response)) as { items?: unknown } | null;
-  return Array.isArray(body?.items)
-    ? (body?.items as MapPlaceProposalActivity[])
-    : [];
+  return readMapPage<MapPlaceProposalActivity>(response);
 }
 
 export async function commentOnMapPlaceProposal(
@@ -1000,8 +1002,12 @@ export type PendingMapPlacePage = {
 
 export async function listPendingMapPlaces(
   cursor?: string,
+  targetPlaceId?: string,
 ): Promise<PendingMapPlacePage> {
-  const query = cursor ? `?${new URLSearchParams({ cursor })}` : "";
+  const params = new URLSearchParams();
+  if (cursor) params.set("cursor", cursor);
+  if (targetPlaceId) params.set("targetPlaceId", targetPlaceId);
+  const query = params.size ? `?${params}` : "";
   const response = await mapFetch(`/api/map/admin/places/proposals${query}`);
   if (response.status === 401 || response.status === 403)
     throw new Error("Map editor access is required");

@@ -1,4 +1,5 @@
 import { Period } from "../util/periods";
+import type { ListPage } from "../util/usePagedList";
 
 export type RecurrenceFrequency = "DAILY" | "WEEKLY" | "MONTHLY";
 
@@ -137,6 +138,8 @@ export function searchEvents({
   periods,
   from,
   to,
+  venuePlaceId,
+  historicalSitePlaceId,
   nextToken,
   signal,
 }: {
@@ -144,11 +147,15 @@ export function searchEvents({
   periods?: string[];
   from?: { year: number; era: "BC" | "AD" } | null;
   to?: { year: number; era: "BC" | "AD" } | null;
+  venuePlaceId?: string;
+  historicalSitePlaceId?: string;
   nextToken?: string;
   signal?: AbortSignal;
 }) {
   const params = new URLSearchParams({ q: query, limit: "20" });
   if (periods?.length) params.set("periods", periods.join(","));
+  if (venuePlaceId) params.set("venuePlaceId", venuePlaceId);
+  if (historicalSitePlaceId) params.set("historicalSitePlaceId", historicalSitePlaceId);
   if (from) {
     params.set("fromYear", String(from.year));
     params.set("fromEra", from.era);
@@ -327,28 +334,25 @@ export function cancelEventApplication(
   );
 }
 
-export function getEventFollowers(eventId: string) {
-  return request<{ content: string[] }>(
-    `/${encodeURIComponent(eventId)}/followers`,
-  );
+function eventPage<T>(path: string, nextToken?: string, signal?: AbortSignal) {
+  const query = nextToken ? `?${new URLSearchParams({ nextToken })}` : "";
+  return request<ListPage<T>>(`${path}${query}`, { signal });
 }
 
-export function getEventParticipants(eventId: string) {
-  return request<{ content: EventApplication[] }>(
-    `/${encodeURIComponent(eventId)}/participants`,
-  );
+export function getEventFollowers(eventId: string, nextToken?: string, signal?: AbortSignal) {
+  return eventPage<string>(`/${encodeURIComponent(eventId)}/followers`, nextToken, signal);
 }
 
-export function getEventApplications(eventId: string) {
-  return request<{ content: EventApplication[] }>(
-    `/${encodeURIComponent(eventId)}/applications`,
-  );
+export function getEventParticipants(eventId: string, nextToken?: string, signal?: AbortSignal) {
+  return eventPage<EventApplication>(`/${encodeURIComponent(eventId)}/participants`, nextToken, signal);
 }
 
-export function getClubEventParticipationRequests(clubId: string | number) {
-  return request<{ content: EventApplication[] }>(
-    `/clubs/${encodeURIComponent(clubId)}/event-participation-requests`,
-  );
+export function getEventApplications(eventId: string, nextToken?: string, signal?: AbortSignal) {
+  return eventPage<EventApplication>(`/${encodeURIComponent(eventId)}/applications`, nextToken, signal);
+}
+
+export function getClubEventParticipationRequests(clubId: string | number, nextToken?: string, signal?: AbortSignal) {
+  return eventPage<EventApplication>(`/clubs/${encodeURIComponent(clubId)}/event-participation-requests`, nextToken, signal);
 }
 
 export function decideEventApplication(

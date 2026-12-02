@@ -9,7 +9,7 @@ jest.mock("./mapApi", () => ({ listMyMapSnapshots: jest.fn(), renameMapSnapshot:
 const item = { id: "map-1", profileId: "profile-1", title: "Rome", reference: { placeName: "Rome", latitude: 41.9, longitude: 12.5, radiusKm: 25, entityTypes: ["PROFILE"] as Array<"PROFILE"> }, createdAt: "2026-01-01", updatedAt: "2026-01-01" };
 
 beforeEach(() => {
-  jest.mocked(listMyMapSnapshots).mockResolvedValue([item]);
+  jest.mocked(listMyMapSnapshots).mockResolvedValue({ content: [item], nextToken: undefined });
   jest.mocked(renameMapSnapshot).mockResolvedValue({ ...item, title: "Updated Rome" });
   jest.mocked(deleteMapSnapshot).mockResolvedValue();
 });

@@ -1,3 +1,4 @@
+import usePagedList from "../util/usePagedList";
 import { useEffect, useState } from "react";
 import { Alert, Button, Form, Modal } from "react-bootstrap";
 
@@ -37,10 +38,10 @@ export default function MapRoleRequestModal({
   show: boolean;
   onHide: () => void;
 }) {
-  const [requests, setRequests] = useState<MapRoleRequest[]>([]);
+  const { items: requests, setItems: setRequests, loading, hasMore, error: readError, loadMore } =
+    usePagedList(listMyMapRoleRequests, show);
   const [role, setRole] = useState<MapRoleRequest["role"]>("MAP_REVIEWER");
   const [note, setNote] = useState("");
-  const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [withdrawingId, setWithdrawingId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -49,37 +50,25 @@ export default function MapRoleRequestModal({
 
   useEffect(() => {
     if (!show) return;
-    setLoading(true);
+    let active = true;
     setError("");
-    void Promise.all([listMyMapRoleRequests(), getViewer()])
-      .then(([nextRequests, nextViewer]) => {
-        setRequests(nextRequests);
-        setViewer(nextViewer);
-        const userIds = Array.from(
-          new Set(
-            nextRequests.flatMap((request) => [
-              request.userId,
-              request.decidedByUserId,
-            ]).filter((value): value is string => Boolean(value)),
-          ),
-        );
-        void getUserProfilesByUserIds(userIds)
-          .then((items) =>
-            setProfiles(
-              Object.fromEntries(
-                items
-                  .filter((profile) => Boolean(profile.userId))
-                  .map((profile) => [String(profile.userId), profile]),
-              ),
-            ),
-          )
-          .catch(() => undefined);
-      })
-      .catch((caught: unknown) =>
-        setError((caught as Error).message || "Unable to load Map roles."),
-      )
-      .finally(() => setLoading(false));
+    void getViewer().then((result) => {
+      if (active) setViewer(result);
+    }).catch(() => undefined);
+    return () => { active = false; };
   }, [show]);
+
+  useEffect(() => {
+    const userIds = Array.from(new Set(requests.flatMap((request) =>
+      [request.userId, request.decidedByUserId].filter((value): value is string => Boolean(value)),
+    )));
+    if (!show || !userIds.length) return;
+    let active = true;
+    void getUserProfilesByUserIds(userIds).then((items) => {
+      if (active) setProfiles(Object.fromEntries(items.map((profile) => [String(profile.userId), profile])));
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [requests, show]);
 
   const submit = async () => {
     setSubmitting(true);
@@ -151,7 +140,7 @@ export default function MapRoleRequestModal({
         <h3 className="h6 mt-4">Your requests</h3>
         {loading ? (
           <Spinner size="sm" />
-        ) : requests.length === 0 ? (
+        ) : requests.length === 0 && !hasMore && !readError ? (
           <p className="small text-muted mb-0">No Map role requests yet.</p>
         ) : (
           <ul className="list-unstyled mb-0">
@@ -192,6 +181,8 @@ export default function MapRoleRequestModal({
             ))}
           </ul>
         )}
+        {readError && <p className="text-danger">{readError} <Button variant="link" onClick={loadMore}>Retry</Button></p>}
+        {hasMore && <Button variant="outline-dark" size="sm" disabled={loading} onClick={loadMore}>Load more requests</Button>}
       </Modal.Body>
       <Modal.Footer>
         <Button variant="outline-secondary" onClick={onHide}>

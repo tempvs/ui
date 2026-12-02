@@ -28,6 +28,7 @@ jest.mock("./clubApi", () => ({
   getClub: jest.fn(),
   getParticipants: jest.fn(),
   listClubs: jest.fn(),
+  getProfileClubPage: jest.fn(),
   getProfileClubs: jest.fn(),
   getJoinOptions: jest.fn(),
   requestJoin: jest.fn(),
@@ -720,7 +721,7 @@ test("creator administration searches matching club profiles while typing", asyn
 });
 
 test("club membership uses the shared panel without an add control", async () => {
-  mock(api.getProfileClubs).mockResolvedValue([]);
+  mock(api.getProfileClubPage).mockResolvedValue({ content: [] });
   wrap(<ProfileClubPanel profileId={5} editable />);
   expect(
     await screen.findByRole("heading", { name: "Clubs" }),
@@ -731,10 +732,10 @@ test("club membership uses the shared panel without an add control", async () =>
 });
 
 test("profile visitors see club references without join or leave controls", async () => {
-  mock(api.getProfileClubs).mockResolvedValue([
+  mock(api.getProfileClubPage).mockResolvedValue({ content: [
     { ...club, photoUrl: "/club-photo" },
     { ...club, id: 2, name: "Second club" },
-  ]);
+  ] });
   const view = wrap(<ProfileClubPanel profileId={5} editable={false} />);
   expect(
     await screen.findByRole("link", { name: "Longbow Company" }),
@@ -757,9 +758,9 @@ test("profile visitors see club references without join or leave controls", asyn
 });
 
 test("unattached profiles show an empty membership section without owner controls", async () => {
-  mock(api.getProfileClubs).mockResolvedValue([]);
+  mock(api.getProfileClubPage).mockResolvedValue({ content: [] });
   wrap(<ProfileClubPanel profileId={5} editable={false} />);
-  await waitFor(() => expect(api.getProfileClubs).toHaveBeenCalledWith(5));
+  await waitFor(() => expect(api.getProfileClubPage).toHaveBeenCalledWith(5, "clubs", undefined, expect.any(AbortSignal)));
   expect(screen.getByRole("heading", { name: "Clubs" })).toBeInTheDocument();
   expect(await screen.findByText("No club memberships yet.")).toBeInTheDocument();
   expect(
@@ -768,7 +769,7 @@ test("unattached profiles show an empty membership section without owner control
 });
 
 test("club memberships do not render an add button for owners", async () => {
-  mock(api.getProfileClubs).mockResolvedValue([club]);
+  mock(api.getProfileClubPage).mockResolvedValue({ content: [club] });
   wrap(<ProfileClubPanel profileId={5} editable />);
   expect(
     await screen.findByRole("link", { name: "Longbow Company" }),
@@ -818,10 +819,10 @@ test.each(["accept", "reject"] as const)(
 );
 
 test("profile club memberships use the shared text filter", async () => {
-  mock(api.getProfileClubs).mockResolvedValue([
+  mock(api.getProfileClubPage).mockResolvedValue({ content: [
     club,
     { ...club, id: 2, name: "Sherwood Foresters", alias: "sherwood" },
-  ]);
+  ] });
   wrap(<ProfileClubPanel profileId={5} editable />);
 
   fireEvent.change(
@@ -838,10 +839,10 @@ test("profile club memberships use the shared text filter", async () => {
 });
 
 test("followed clubs use the shared text filter", async () => {
-  mock(api.getFollowedClubs).mockResolvedValue([
+  mock(api.getProfileClubPage).mockResolvedValue({ content: [
     club,
     { ...club, id: 2, name: "Sherwood Foresters", alias: "sherwood" },
-  ]);
+  ] });
   wrap(<ProfileFollowedClubsPanel profileId={5} />);
 
   fireEvent.change(

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { Alert, Button, Form, Modal } from "react-bootstrap";
 import { FaPlus, FaTrash } from "react-icons/fa";
 
@@ -7,6 +7,7 @@ import ThumbnailList, { ThumbnailEntry } from "./ThumbnailList";
 import IconActionButton from "./IconActionButton";
 import InlineEditableText from "./InlineEditableText";
 import StackedImageGallery, { type GalleryImage } from "./StackedImageGallery";
+import usePagedList, { type ListPage } from "../util/usePagedList";
 import ProfileRelationshipPanel from "../profile/components/ProfileRelationshipPanel";
 import "./PhotoAlbumsPanel.css";
 
@@ -28,14 +29,12 @@ async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   return body as T;
 }
 
-async function albumImages(id: string): Promise<GalleryImage[]> {
-  const response = await fetch(
-    `/api/images/album/${encodeURIComponent(id)}?limit=100`,
-  );
+async function albumImages(id: string, nextToken?: string, signal?: AbortSignal) {
+  const query = new URLSearchParams({ limit: "20" });
+  if (nextToken) query.set("nextToken", nextToken);
+  const response = await fetch(`/api/images/album/${encodeURIComponent(id)}?${query}`, { signal });
   if (!response.ok) throw new Error("Unable to load album images.");
-  return (
-    ((await response.json()) as { content?: GalleryImage[] }).content || []
-  );
+  return (await response.json()) as ListPage<GalleryImage>;
 }
 
 export default function PhotoAlbumsPanel({
@@ -47,13 +46,8 @@ export default function PhotoAlbumsPanel({
   targetId: string | number;
   editable: boolean;
 }) {
-  const [albums, setAlbums] = useState<Album[]>([]);
-  const [loaded, setLoaded] = useState(false);
-  const [listError, setListError] = useState("");
-  const readVersion = useRef(0);
   const [covers, setCovers] = useState<Record<string, GalleryImage | null>>({});
   const [selected, setSelected] = useState<Album | null>(null);
-  const [images, setImages] = useState<GalleryImage[]>([]);
   const [draft, setDraft] = useState({ name: "", description: "" });
   const [imageDrafts, setImageDrafts] = useState<Record<string, string>>({});
   const [creating, setCreating] = useState(false);
@@ -63,42 +57,24 @@ export default function PhotoAlbumsPanel({
   const [error, setError] = useState("");
   const file = useRef<HTMLInputElement>(null);
 
-  const reload = useCallback(async () => {
-    const version = ++readVersion.current;
-    setListError("");
-    const page = await api<{ content: Album[] }>(
-      `/${targetType}/${encodeURIComponent(String(targetId))}`,
-    );
-    if (version !== readVersion.current) return;
-    setAlbums(page.content || []);
-    setLoaded(true);
+  const readAlbums = useCallback((nextToken: string | undefined, signal: AbortSignal) => {
+    const query = nextToken ? `?${new URLSearchParams({ nextToken })}` : "";
+    return api<ListPage<Album>>(`/${targetType}/${encodeURIComponent(String(targetId))}${query}`, { signal });
   }, [targetId, targetType]);
+  const albumsPage = usePagedList(readAlbums);
+  const { items: albums, setItems: setAlbums } = albumsPage;
 
-  useEffect(() => {
-    let active = true;
-    setLoaded(false);
-    setAlbums([]);
-    void reload().catch(cause => {
-      if (active) { setListError((cause as Error).message); setLoaded(true); }
-    });
-    return () => { active = false; readVersion.current += 1; };
-  }, [reload]);
+  const selectedId = selected?.id;
+  const readImages = useCallback((nextToken: string | undefined, signal: AbortSignal) =>
+    albumImages(selectedId!, nextToken, signal), [selectedId]);
+  const photos = usePagedList(readImages, Boolean(selectedId));
+  const { items: images, setItems: setImages } = photos;
 
-  const openAlbum = async (album: Album) => {
+  const openAlbum = (album: Album) => {
     setSelected(album);
     setDraft({ name: album.name, description: album.description || "" });
+    setImageDrafts({});
     setError("");
-    try {
-      const found = await albumImages(album.id);
-      setImages(found);
-      setImageDrafts(
-        Object.fromEntries(
-          found.map((image) => [String(image.id), image.description || ""]),
-        ),
-      );
-    } catch (cause) {
-      setError((cause as Error).message);
-    }
   };
 
   const close = () => {
@@ -285,7 +261,10 @@ export default function PhotoAlbumsPanel({
       );
       if (!response.ok) throw new Error("Unable to delete image.");
       setImages((current) => current.filter((image) => image.id !== imageId));
-      await reload();
+      setCovers((current) => {
+        if (current[selected.id]?.id !== imageId) return current;
+        return { ...current, [selected.id]: images.find((image) => image.id !== imageId) ?? null };
+      });
     } catch (cause) {
       setError((cause as Error).message);
     } finally {
@@ -317,17 +296,19 @@ export default function PhotoAlbumsPanel({
       <ProfileRelationshipPanel
         title="Albums"
         items={albums}
-        loaded={loaded}
-        error={listError}
-        onRetry={() => { void reload().catch(cause => setListError((cause as Error).message)); }}
+        loaded={!albumsPage.loading || albums.length > 0}
+        loadingMore={albumsPage.loading && albums.length > 0}
+        error={albumsPage.error}
+        onRetry={albumsPage.loadMore}
         filterPlaceholder="Filter albums"
         getSearchText={(album) => album.name}
         emptyText="No albums yet."
         noMatchesText="No albums match this filter."
         className="photo-albums-panel mt-4"
         headerAction={
-          editable ? (
-            <IconActionButton
+          <>
+            {albumsPage.hasMore && <Button size="sm" variant="outline-dark" disabled={albumsPage.loading} onClick={albumsPage.loadMore}>Load more albums</Button>}
+            {editable && <IconActionButton
               title="Create photo album"
               size="1.8rem"
               fontSize=".75rem"
@@ -338,8 +319,8 @@ export default function PhotoAlbumsPanel({
               }}
             >
               <PlusIcon />
-            </IconActionButton>
-          ) : undefined
+            </IconActionButton>}
+          </>
         }
         renderItems={(visibleAlbums) => (
           <ThumbnailList items={visibleAlbums} getKey={album => album.id}
@@ -490,6 +471,11 @@ export default function PhotoAlbumsPanel({
                   void saveImageDescription(imageId)
                 }
               />
+              {photos.error && <Alert variant="danger">{photos.error} <Button variant="link" onClick={photos.loadMore}>Retry</Button></Alert>}
+              {photos.loading && <p role="status">Loading photos…</p>}
+              {photos.hasMore && <Button className="mt-3" size="sm" variant="outline-dark" disabled={photos.loading} onClick={photos.loadMore}>
+                Load more photos
+              </Button>}
               {editable && (
                 <Form.Control
                   ref={file}

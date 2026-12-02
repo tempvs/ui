@@ -5,6 +5,8 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { Button } from "react-bootstrap";
+import usePagedList from "../../util/usePagedList";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 
 import PageLayout from "../../component/PageLayout";
@@ -26,7 +28,6 @@ import {
   setSourceCover,
   LibrarySource,
   LibrarySourceImage,
-  LibrarySourceProfile,
   LibraryViewer,
   SourceImageOperation,
   getLibraryViewer,
@@ -38,8 +39,7 @@ import { canContribute, canEditSource } from "../libraryRoles";
 import { getErrorMessage } from "../../util/errors";
 import ProfileList from "../../profile/components/ProfileList";
 import { getUserProfilesByUserIds } from "../../profile/profileApi";
-import { getImageThumbnails } from "../../image/imageApi";
-import { Profile } from "../../profile/profileTypes";
+import { getImageThumbnails, type ImageThumbnail } from "../../image/imageApi";
 import PostPanel from "../../post/PostPanel";
 import SourceChangeLogDiffModal from "../components/SourceChangeLogDiffModal";
 import { loadSourceRelatedMapContent } from "../../map/ownedMapContent";
@@ -72,19 +72,50 @@ export default function LibrarySourcePage() {
   const visibleSourceRef = useRef<LibrarySource | null>(approvedSource || null);
   const [images, setImages] = useState<LibrarySourceImage[]>(approvedImages);
   useLibraryTopic("source", Boolean(source) && !loading);
-  const [sourceProfiles, setSourceProfiles] = useState<LibrarySourceProfile[]>(
-    [],
-  );
-  const [sourceProfilesLoaded, setSourceProfilesLoaded] = useState(false);
-  const [sourceProfilesError, setSourceProfilesError] = useState<string | null>(
-    null,
-  );
   const [profileFilter, setProfileFilter] = useState("");
   const [userInfo, setUserInfo] = useState<LibraryViewer>(null);
-  const [changeLog, setChangeLog] = useState<SourceChangeLogEntry[]>([]);
+  const [imageNextToken, setImageNextToken] = useState<string>();
+  const [loadingImages, setLoadingImages] = useState(false);
+  const [imageError, setImageError] = useState("");
+  const [coverPreview, setCoverPreview] = useState<ImageThumbnail | null>(null);
+  const imageRead = useRef(0);
+  const profilePage = usePagedList(useCallback(async (nextToken?: string) => {
+    const result = await getSourceProfiles(sourceId, nextToken);
+    if (!result.ok) throw new Error("Unable to load profiles using this source.");
+    const profiles = result.data || [];
+    const thumbnails = await getImageThumbnails(profiles.map(({ id }) => ({
+      resourceType: "profile", resourceId: id,
+    }))).catch(() => []);
+    const byId = new Map(thumbnails.map(({ resourceId, image }) => [resourceId, image]));
+    return {
+      content: profiles.map((profile) => ({
+        ...profile,
+        avatarUrl: byId.get(String(profile.id))?.thumbnailUrl || byId.get(String(profile.id))?.url || null,
+      })),
+      nextToken: result.nextToken,
+    };
+  }, [sourceId]), Boolean(sourceId));
+  const history = usePagedList(useCallback(async (nextToken?: string) => {
+    const result = await getSourceChangeLog(sourceId, nextToken);
+    if (!result.ok) throw new Error("Unable to load source history.");
+    const changes = result.data || [];
+    const ids = [...new Set(changes.flatMap((entry) => [entry.actorId, entry.proposerId])
+      .filter((id): id is string => Boolean(id)))];
+    const profiles = await getUserProfilesByUserIds(ids).catch(() => []);
+    return {
+      content: changes.map((entry) => ({ entry, profiles })),
+      nextToken: result.nextToken,
+    };
+  }, [sourceId]), Boolean(sourceId));
+  const actors = Object.fromEntries(history.items.flatMap(({ profiles }) => profiles)
+    .filter((profile) => Boolean(profile.userId)).map((profile) => [String(profile.userId), profile]));
+  const changeLog = history.items.map(({ entry }) => entry);
+  const sourceProfiles = useMemo(() => [...new Map(
+    profilePage.items.map((profile) => [String(profile.id), profile]),
+  ).values()], [profilePage.items]);
   const [selectedChange, setSelectedChange] =
     useState<SourceChangeLogEntry | null>(null);
-  const [actors, setActors] = useState<Record<string, Profile>>({});
+  const [historyImages, setHistoryImages] = useState<Record<string, LibrarySourceImage>>({});
   const [error, setError] = useState<string | null>(null);
   const [coverSaving, setCoverSaving] = useState(false);
   const [coverError, setCoverError] = useState<string | null>(null);
@@ -95,8 +126,12 @@ export default function LibrarySourcePage() {
     // refresh so a React-router navigation does not visibly blink.
     if (visibleSourceRef.current?.id !== sourceId) setLoading(true);
     setError(null);
-    setSourceProfilesLoaded(false);
-    setSourceProfilesError(null);
+    const read = ++imageRead.current;
+    setImageNextToken(undefined);
+    setLoadingImages(false);
+    setImageError("");
+    setCoverPreview(null);
+    setProfileFilter("");
 
     try {
       const [sourceResult, viewer] = await Promise.all([
@@ -115,42 +150,28 @@ export default function LibrarySourcePage() {
         throw new Error("Unable to load the source.");
       }
 
+      if (read !== imageRead.current) return;
       // The source itself is public. Do not let an optional image, usage, or
       // audit request turn a successfully loaded source into “not found”.
       visibleSourceRef.current = sourceResult.data;
       setSource(sourceResult.data);
 
-      const imageResult = await getSourceImages(sourceId).catch(() => null);
-
-      const sourceProfilesResult = await getSourceProfiles(sourceId).catch(
-        () => null,
-      );
-
-      const changeLogResult = await getSourceChangeLog(sourceId).catch(
-        () => null,
-      );
-      const auditActors = Array.from(
-        new Set(
-          (changeLogResult?.data || []).flatMap((entry) =>
-            [entry.actorId, entry.proposerId].filter((value): value is string =>
-              Boolean(value),
-            ),
-          ),
-        ),
-      );
-      const profilesUsingSource = sourceProfilesResult?.data || [];
-      const [actorProfiles, profileThumbnails] = await Promise.all([
-        getUserProfilesByUserIds(auditActors).catch(() => []),
-        getImageThumbnails(
-          profilesUsingSource.map((profile) => ({
-            resourceType: "profile",
-            resourceId: profile.id,
-          })),
-        ).catch(() => []),
-      ]);
-      const thumbnailsByProfileId = new Map(
-        profileThumbnails.map((entry) => [entry.resourceId, entry.image]),
-      );
+      const imageResult = await getSourceImages(
+        sourceId,
+        approvedImageOperations.length ? undefined : {},
+      ).catch(() => null);
+      if (read !== imageRead.current) return;
+      setImageNextToken(imageResult?.nextToken);
+      const coverId = sourceResult.data?.coverImageId || undefined;
+      if (coverId && !imageResult?.data?.some((image) => image.id === coverId)) {
+        void getImageThumbnails([{
+          resourceType: "source",
+          resourceId: sourceResult.data!.id,
+          preferredImageId: coverId,
+        }]).then(([thumbnail]) => {
+          if (read === imageRead.current) setCoverPreview(thumbnail?.image || null);
+        }).catch(() => undefined);
+      }
       const imageData = imageResult?.data;
       const loadedImages = Array.isArray(imageData) ? imageData : [];
       const removedImageIds = new Set(
@@ -172,35 +193,11 @@ export default function LibrarySourcePage() {
           ? approvedImages
           : loadedImages,
       );
-      setSourceProfiles(
-        profilesUsingSource.map((profile) => ({
-          ...profile,
-          avatarUrl:
-            thumbnailsByProfileId.get(String(profile.id))?.thumbnailUrl ||
-            thumbnailsByProfileId.get(String(profile.id))?.url ||
-            null,
-        })),
-      );
-      setProfileFilter("");
-      setSourceProfilesError(
-        sourceProfilesResult?.ok
-          ? null
-          : "Unable to load profiles using this source.",
-      );
-      setSourceProfilesLoaded(true);
       setUserInfo(viewer);
-      setChangeLog(changeLogResult?.data || []);
-      setActors(
-        Object.fromEntries(
-          actorProfiles
-            .filter((profile) => Boolean(profile.userId))
-            .map((profile) => [String(profile.userId), profile]),
-        ),
-      );
     } catch (fetchError) {
-      setError(getErrorMessage(fetchError));
+      if (read === imageRead.current) setError(getErrorMessage(fetchError));
     } finally {
-      setLoading(false);
+      if (read === imageRead.current) setLoading(false);
     }
   }, [
     approvedImageOperations,
@@ -251,7 +248,8 @@ export default function LibrarySourcePage() {
   ]);
 
   useEffect(() => {
-    loadSource();
+    void loadSource();
+    return () => { imageRead.current += 1; };
   }, [loadSource]);
 
   // Save failures are transient feedback. Keeping them in an overlay prevents
@@ -272,6 +270,49 @@ export default function LibrarySourcePage() {
       ),
     );
   }, [profileFilter, sourceProfiles]);
+
+  const showChangeDetails = (entry: SourceChangeLogEntry) => {
+    setSelectedChange(entry);
+    if (!source) return;
+    const needed = (entry.addedImageIds || []).filter((id) =>
+      !historyImages[id] && !images.some((image) => image.id === id),
+    );
+    if (!needed.length) return;
+    const read = imageRead.current;
+    void getImageThumbnails(needed.map((id) => ({
+      resourceType: "source", resourceId: source.id, preferredImageId: id,
+    }))).then((results) => {
+      if (read !== imageRead.current) return;
+      setHistoryImages((current) => ({
+        ...current,
+        ...Object.fromEntries(results.flatMap(({ preferredImageId, image }) =>
+          preferredImageId && image && image.id === preferredImageId
+            ? [[preferredImageId, { ...image, id: preferredImageId }]]
+            : [],
+        )),
+      }));
+    }).catch(() => undefined);
+  };
+  const loadMorePhotos = async () => {
+    if (!imageNextToken || loadingImages) return;
+    const read = imageRead.current;
+    setLoadingImages(true);
+    setImageError("");
+    try {
+      const result = await getSourceImages(sourceId, { nextToken: imageNextToken });
+      if (read !== imageRead.current) return;
+      if (!result.ok || result.nextToken === imageNextToken) throw new Error("Unable to load more photos.");
+      setImages((current) => [...new Map(
+        [...current, ...(result.data || [])].map((image) => [image.id, image]),
+      ).values()]);
+      setImageNextToken(result.nextToken);
+    } catch (cause) {
+      if (read === imageRead.current) setImageError(getErrorMessage(cause));
+    } finally {
+      if (read === imageRead.current) setLoadingImages(false);
+    }
+  };
+
   const setCover = async (imageId: string) => {
     if (!source || coverSaving || imageId === source.coverImageId) return;
     setCoverSaving(true);
@@ -327,6 +368,12 @@ export default function LibrarySourcePage() {
   }));
   const cover =
     albumImages.find((image) => image.id === source.coverImageId) ||
+    (coverPreview && coverPreview.id === source.coverImageId ? {
+      ...coverPreview,
+      id: String(coverPreview.id),
+      resourceType: "source",
+      resourceId: source.id,
+    } : undefined) ||
     albumImages[0];
   const canEdit = canEditSource(userInfo);
   return (
@@ -503,6 +550,10 @@ export default function LibrarySourcePage() {
               </div>
             )}
           />
+          {imageError && <p role="alert" className="text-danger">{imageError}</p>}
+          {imageNextToken && <Button className="mt-2" size="sm" variant="outline-dark" disabled={loadingImages} onClick={() => void loadMorePhotos()}>
+            Load more photos
+          </Button>}
         </PageColumn>
         <PageColumn className="library-source-posts">
           <PostPanel
@@ -526,35 +577,36 @@ export default function LibrarySourcePage() {
                 placeholder="Filter profiles"
                 className="source-profile-filter"
               />
-              {!sourceProfilesLoaded && (
+              {profilePage.loading && (
                 <p className="text-muted mt-2 mb-0">Loading profiles...</p>
               )}
-              {sourceProfilesError && (
-                <p className="text-danger mt-2 mb-0">{sourceProfilesError}</p>
+              {profilePage.error && (
+                <p className="text-danger mt-2 mb-0">{profilePage.error} <Button variant="link" onClick={profilePage.loadMore}>Retry</Button></p>
               )}
-              {sourceProfilesLoaded &&
-                !sourceProfilesError &&
+              {!profilePage.loading &&
+                !profilePage.error && !profilePage.hasMore &&
                 sourceProfiles.length === 0 && (
                   <p className="text-muted mt-2 mb-0">
                     No profiles use this source yet.
                   </p>
                 )}
-              {sourceProfilesLoaded &&
-                !sourceProfilesError &&
+              {!profilePage.loading &&
+                !profilePage.error && !profilePage.hasMore &&
                 sourceProfiles.length > 0 &&
                 filteredSourceProfiles.length === 0 && (
                   <p className="text-muted mt-2 mb-0">
                     No profiles match this filter.
                   </p>
                 )}
-              {sourceProfilesLoaded &&
-                !sourceProfilesError &&
+              {!profilePage.loading &&
+                !profilePage.error &&
                 filteredSourceProfiles.length > 0 && (
                   <ProfileList
                     profiles={filteredSourceProfiles}
                     className="source-profile-list"
                   />
                 )}
+              {profilePage.hasMore && <Button className="mt-2" size="sm" variant="outline-dark" disabled={profilePage.loading} onClick={profilePage.loadMore}>Load more profiles</Button>}
             </div>
           </details>
         </PageColumn>
@@ -563,7 +615,7 @@ export default function LibrarySourcePage() {
 
       <details className="stash-shell p-3 mt-4" aria-label="Source change log">
         <summary className="stash-subheading mb-2">Change log</summary>
-        {changeLog.length === 0 ? (
+        {!history.loading && !history.hasMore && !history.error && changeLog.length === 0 ? (
           <p className="text-muted mb-0">No recorded changes yet.</p>
         ) : (
           <ol className="list-unstyled d-flex flex-column gap-3 mb-0">
@@ -577,17 +629,20 @@ export default function LibrarySourcePage() {
                   currentUserId={userInfo?.userId}
                   profiles={actors}
                   {...(entry.changesetId
-                    ? { onDetails: () => setSelectedChange(entry) }
+                    ? { onDetails: () => showChangeDetails(entry) }
                     : {})}
                 />
               </li>
             ))}
           </ol>
         )}
+        {history.loading && <p role="status">Loading history…</p>}
+        {history.error && <p role="alert">{history.error} <Button variant="link" onClick={history.loadMore}>Retry</Button></p>}
+        {history.hasMore && <Button className="mt-2" size="sm" variant="outline-dark" disabled={history.loading} onClick={history.loadMore}>Load more history</Button>}
       </details>
       <SourceChangeLogDiffModal
         entry={selectedChange}
-        imagesById={imagesById}
+        imagesById={{ ...historyImages, ...imagesById }}
         onHide={() => setSelectedChange(null)}
       />
     </PageLayout>

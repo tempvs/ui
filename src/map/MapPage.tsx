@@ -1,3 +1,4 @@
+import usePagedList from "../util/usePagedList";
 import React, {
   useCallback,
   useEffect,
@@ -176,9 +177,8 @@ export default function MapPage() {
     parseHiddenProfileIds(params.get("hiddenProfiles")),
   );
   const [showProposalModal, setShowProposalModal] = useState(false);
-  const [ownProposals, setOwnProposals] = useState<MapPlaceProposalRecord[]>(
-    [],
-  );
+  const { items: ownProposals, setItems: setOwnProposals, hasMore: moreOwnProposals, loading: loadingOwnProposals, loadMore: loadMoreOwnProposals } =
+    usePagedList(listMyMapPlaceProposals, Boolean(viewer), viewer?.userId || "");
   const [editingProposal, setEditingProposal] =
     useState<MapPlaceProposalRecord | null>(null);
   const [copyStatus, setCopyStatus] = useState("");
@@ -314,23 +314,7 @@ export default function MapPage() {
 
   // Active proposals are a private author view. They are deliberately fetched
   // only after identity is known and never folded into public map results.
-  useEffect(() => {
-    if (!viewer) {
-      setOwnProposals([]);
-      return;
-    }
-    let active = true;
-    void listMyMapPlaceProposals()
-      .then((proposals) => {
-        if (active) setOwnProposals(proposals);
-      })
-      .catch(() => {
-        if (active) setOwnProposals([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, [viewer]);
+
 
   const effectiveScopeType =
     sharedScope?.type || (viewer && showOwnedMap ? "USER" : undefined);
@@ -1718,7 +1702,7 @@ export default function MapPage() {
           </Modal.Body>
         </Modal>
       )}
-      {viewer && ownProposals.length > 0 && (
+      {viewer && (ownProposals.length > 0 || moreOwnProposals) && (
         <section className="club-panel mt-3" aria-label="Your place proposals">
           <h2 className="h5">Your place proposals</h2>
           <ul className="list-unstyled mb-0">
@@ -1753,6 +1737,9 @@ export default function MapPage() {
               </li>
             ))}
           </ul>
+          {moreOwnProposals && <Button size="sm" variant="outline-dark" disabled={loadingOwnProposals} onClick={loadMoreOwnProposals}>
+            Load more proposals
+          </Button>}
         </section>
       )}
       <section

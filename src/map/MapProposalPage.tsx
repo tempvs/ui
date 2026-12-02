@@ -18,18 +18,18 @@ export default function MapProposalPage({ id }: { id?: string }) {
   useEffect(() => {
     if (!id) return;
     let active = true;
-    void listMyMapPlaceProposals()
+    setProposal(undefined);
+    setError("");
+    void listMyMapPlaceProposals(undefined, undefined, id)
       .then(
-        (items) =>
-          active && setProposal(items.find((item) => item.id === id) || null),
+        (page) =>
+          active && setProposal(page.content.find((item) => item.id === id) || null),
       )
-      .catch(
-        (caught: unknown) =>
-          active &&
-          setError(
-            (caught as Error).message || "Unable to load this proposal.",
-          ),
-      );
+      .catch((caught: unknown) => {
+        if (!active) return;
+        setProposal(null);
+        setError((caught as Error).message || "Unable to load this proposal.");
+      });
     return () => {
       active = false;
     };

@@ -290,7 +290,7 @@ export const removeClubPhoto = async (id: Id) =>
   clubValue(await request<unknown>(`/clubs/${id}/photo`, "DELETE"));
 export async function getClubImages(id: Id): Promise<ClubImage[]> {
   const response = await fetch(
-    `/api/images/club/${encodeURIComponent(String(id))}?limit=100`,
+    `/api/images/club/${encodeURIComponent(String(id))}?limit=1`,
   );
   if (!response.ok)
     throw new ClubApiError(response.status, "Unable to load club images.");
@@ -368,6 +368,18 @@ export const getProfileClubs = async (id: Id) => {
     if (profileClubReads.get(key) === read) profileClubReads.delete(key);
   }
 };
+export async function getProfileClubPage(
+  profileId: Id,
+  kind: "clubs" | "followed-clubs",
+  nextToken?: string,
+  signal?: AbortSignal,
+) {
+  const query = new URLSearchParams({ limit: "20" });
+  if (nextToken) query.set("nextToken", nextToken);
+  const value = await request<unknown>(`/profiles/${profileId}/${kind}?${query}`, "GET", undefined, signal);
+  return Array.isArray(value) ? { content: arrayValue(value, clubValue) } : pageValue(value, clubValue);
+}
+
 export type JoinOption = {
   club: Club;
   status: "MEMBER" | "PENDING" | "REJECTED" | null;

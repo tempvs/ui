@@ -124,6 +124,8 @@ export type ProfilePageState = PersistedProfile & {
   currentProfileId: Id | null;
   followingProfiles: Profile[];
   followingProfilesLoaded: boolean;
+  followingProfilesNextToken?: string;
+  followingProfilesError: string;
   followStateLoaded: boolean;
   isFollowingCurrentProfile: boolean;
   clubProfileCreateVisible: boolean;

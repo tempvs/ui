@@ -38,8 +38,9 @@ import {
   deleteStashGroup,
   deleteStashGroupImage,
   deleteStashItemMarker,
-  getGroupItems,
-  getProfileStash,
+  getGroupItemsPage,
+  getProfileStashPage,
+  getStashGroup,
   getStashEntityImages,
   getStashItemMarkers,
   updateStashGroupDescription,
@@ -435,6 +436,16 @@ export default function StashOverview({
   const groupDescriptionTimersRef = useRef<Record<string, number>>({});
   const groupImageDescriptionTimersRef = useRef<Record<string, number>>({});
 
+  const [groupNextToken, setGroupNextToken] = useState<string>();
+  const [loadingGroups, setLoadingGroups] = useState(false);
+  const [missingGroup, setMissingGroup] = useState<string>();
+  const collectionRead = useRef(0);
+  const [groupReadVersion, setGroupReadVersion] = useState(0);
+  const [itemsLoading, setItemsLoading] = useState(false);
+  const [itemsError, setItemsError] = useState("");
+  const [moreItemPages, setMoreItemPages] = useState<IdRecord<boolean>>({});
+  const loadMoreItems = useRef<() => void>(() => undefined);
+
   const profileId = profile?.id;
 
   const loadStash = useCallback(async () => {
@@ -442,50 +453,27 @@ export default function StashOverview({
       return;
     }
 
+    const read = ++collectionRead.current;
     setLoading(true);
+    setLoadingGroups(false);
+    setGroupNextToken(undefined);
     setFeedback(null);
 
     try {
-      const nextStash = await getProfileStash(profileId);
-      const groups = nextStash?.groups || [];
-      setStash(nextStash);
+      const nextStash = await getProfileStashPage(profileId);
+      if (read !== collectionRead.current) return;
+      const groups = nextStash.groups || nextStash.content || [];
+      setStash({ ...nextStash, groups });
+      setGroupNextToken(nextStash.nextToken);
       setActiveGroupId((previousGroupId) =>
         groups.some((group) => idsEqual(group.id, previousGroupId))
           ? previousGroupId
           : (groups[0]?.id ?? null),
       );
 
-      const groupImageList = await getStashEntityImages(
-        "item-group",
-        groups.map((group) => group.id),
-      );
-      setGroupImages(buildFirstImageMap(groupImageList));
-
-      const groupEntries = await Promise.all(
-        groups.map(async (group) => {
-          const [items, markers] = await Promise.all([
-            getGroupItems(group.id),
-            getStashItemMarkers(group.id),
-          ]);
-          return [toRecordKey(group.id), { items, markers }] as const;
-        }),
-      );
-
-      const nextItemsByGroup = Object.fromEntries(
-        groupEntries.map(([groupId, payload]) => [groupId, payload.items]),
-      ) as IdRecord<StashItem[]>;
-      const nextMarkersByGroup = Object.fromEntries(
-        groupEntries.map(([groupId, payload]) => [groupId, payload.markers]),
-      ) as IdRecord<StashItemMarker[]>;
-      setItemsByGroup(nextItemsByGroup);
-      setMarkersByGroup(nextMarkersByGroup);
-
-      const allItems = Object.values(nextItemsByGroup).flat();
-      const itemIds = allItems.map((item) => item.id);
-      const itemImageList = await getStashEntityImages("item", itemIds);
-      setItemImages(buildFirstImageMap(itemImageList));
-      setItemImageCounts(buildImagesCountMap(itemImageList));
+      setGroupReadVersion((current) => current + 1);
     } catch (error) {
+      if (read !== collectionRead.current) return;
       setStash(null);
       setFeedback(
         t(
@@ -494,9 +482,30 @@ export default function StashOverview({
         ),
       );
     } finally {
-      setLoading(false);
+      if (read === collectionRead.current) setLoading(false);
     }
   }, [profileId, t]);
+
+  const loadMoreGroups = async () => {
+    if (!profileId || !groupNextToken || loadingGroups) return;
+    const read = collectionRead.current;
+    setLoadingGroups(true);
+    setFeedback(null);
+    try {
+      const page = await getProfileStashPage(profileId, groupNextToken);
+      if (read !== collectionRead.current) return;
+      if (page.nextToken === groupNextToken) throw new Error("The collection list did not advance.");
+      const groups = page.groups || page.content || [];
+      setStash((current) => ({ ...current, groups: [
+        ...new Map([...(current?.groups || []), ...groups].map((group) => [group.id, group])).values(),
+      ] }));
+      setGroupNextToken(page.nextToken);
+    } catch {
+      if (read === collectionRead.current) setFeedback("Unable to load more collections.");
+    } finally {
+      if (read === collectionRead.current) setLoadingGroups(false);
+    }
+  };
 
   useEffect(() => {
     setStash(null);
@@ -536,19 +545,98 @@ export default function StashOverview({
     }
 
     void loadStash();
+    return () => { collectionRead.current += 1; };
   }, [loadStash, profileId, profile?.type]);
+
+  useEffect(() => {
+    if (!stash || !initialGroupId || !profileId ||
+        stash.groups?.some((group) => idsEqual(group.id, initialGroupId))) return;
+    let active = true;
+    const requested = `${profileId}:${initialGroupId}`;
+    void getStashGroup(initialGroupId).then((group) => {
+      if (!active) return;
+      if (!idsEqual(group.profile?.id, profileId)) {
+        setMissingGroup(requested);
+        return;
+      }
+      setStash((current) => ({ ...current, groups: [...(current?.groups || []), group] }));
+    }).catch(() => {
+      if (active) setMissingGroup(requested);
+    });
+    return () => { active = false; };
+  }, [initialGroupId, profileId, stash]);
 
   const groups = stash?.groups || [];
   const urlSelectedGroup =
     initialGroupId == null
       ? null
       : groups.find((group) => idsEqual(group.id, initialGroupId)) || null;
-  const activeGroup =
-    groups.find((group) => idsEqual(group.id, activeGroupOverrideId)) ||
-    urlSelectedGroup ||
-    groups.find((group) => idsEqual(group.id, activeGroupId)) ||
-    groups[0] ||
-    null;
+  const waitingForGroup = Boolean(initialGroupId && !urlSelectedGroup && missingGroup !== `${profileId}:${initialGroupId}`);
+  const activeGroup = groups.find((group) => idsEqual(group.id, activeGroupOverrideId)) ||
+    urlSelectedGroup || (waitingForGroup ? null :
+      groups.find((group) => idsEqual(group.id, activeGroupId)) || groups[0] || null);
+  const selectedGroupId = activeGroup?.id;
+  useEffect(() => {
+    if (selectedGroupId == null) return;
+    const groupKey = toRecordKey(selectedGroupId);
+    let active = true;
+    let fetching = false;
+    let nextToken: string | undefined;
+    let append = false;
+    setMoreItemPages((current) => ({ ...current, [groupKey]: false }));
+
+    const load = async () => {
+      if (!active || fetching) return;
+      fetching = true;
+      setItemsLoading(true);
+      setItemsError("");
+      try {
+        const page = await getGroupItemsPage(selectedGroupId, nextToken);
+        if (!active) return;
+        if (page.nextToken && page.nextToken === nextToken)
+          throw new Error("The item list did not advance.");
+        const appendPage = append;
+        setItemsByGroup((current) => {
+          const items = appendPage ? current[groupKey] || [] : [];
+          return { ...current, [groupKey]: Array.from(new Map(
+            [...items, ...page.content].map((item) => [String(item.id), item]),
+          ).values()) };
+        });
+        nextToken = page.nextToken;
+        append = true;
+        setMoreItemPages((current) => ({ ...current, [groupKey]: Boolean(nextToken) }));
+        const ids = page.content.map((item) => item.id);
+        const [photos, markers] = ids.length ? await Promise.all([
+          getStashEntityImages("item", ids).catch(() => []),
+          getStashItemMarkers(selectedGroupId, ids).catch(() => []),
+        ]) : [[], []];
+        if (!active) return;
+        const itemIds = new Set(ids.map(String));
+        setMarkersByGroup((current) => ({
+          ...current,
+          [groupKey]: [
+            ...(appendPage ? (current[groupKey] || []).filter((marker) => !itemIds.has(String(marker.itemId))) : []),
+            ...markers.filter((marker) => itemIds.has(String(marker.itemId))),
+          ],
+        }));
+        setItemImages((current) => ({ ...current, ...buildFirstImageMap(photos) }));
+        setItemImageCounts((current) => ({ ...current, ...buildImagesCountMap(photos) }));
+      } catch {
+        if (active) setItemsError("Unable to load collection items.");
+      } finally {
+        fetching = false;
+        if (active) setItemsLoading(false);
+      }
+    };
+    loadMoreItems.current = () => void load();
+    void load();
+    void getStashEntityImages("item-group", [selectedGroupId], 1).then((photos) => {
+      if (!active || !photos.length) return;
+      setGroupImages((current) => ({ ...current, ...buildFirstImageMap(photos) }));
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [selectedGroupId, groupReadVersion]);
+
   useEffect(() => {
     if (!guidedItemSetup || !isEditable || !profileId || !stash || loading ||
         idsEqual(startedItemSetup.current, profileId)) return;
@@ -603,6 +691,7 @@ export default function StashOverview({
     [activeMarkers],
   );
   const activeGroupKey = activeGroup ? toRecordKey(activeGroup.id) : null;
+  const hasMoreItems = activeGroupKey ? moreItemPages[activeGroupKey] : false;
   const activeItems = useMemo(() => {
     const rawItems = activeGroupKey ? itemsByGroup[activeGroupKey] || [] : [];
     const fallbackItems = sortItemsByMarker(rawItems, activeMarkersByItemId);
@@ -638,17 +727,9 @@ export default function StashOverview({
     (count, item) => count + (itemImageCounts[toRecordKey(item.id)] || 0),
     0,
   );
-  const allItems = useMemo(
-    () => Object.values(itemsByGroup).flat(),
-    [itemsByGroup],
-  );
   const activeTemporalSummary = useMemo(
     () => temporalSummary(activeItems, t),
     [activeItems, t],
-  );
-  const profileTemporalSummary = useMemo(
-    () => temporalSummary(allItems, t),
-    [allItems, t],
   );
   const filteredActiveItems = useMemo(() => {
     const query = itemFilter.trim().toLowerCase();
@@ -662,16 +743,22 @@ export default function StashOverview({
 
   const headerStats = useMemo(
     () => [
-      `${groups.length} ${t("profile.stash.collectionsCount", "collection(s)")}`,
-      `${activeItems.length} ${t("profile.stash.itemsCount", "item(s)")}`,
-      `${activeGroupSourceCount} ${t("profile.stash.sourcesCount", "source(s)")}`,
-      `${activeGroupImageCount} ${t("profile.stash.imagesCount", "image(s)")}`,
+      ...(!groupNextToken ? [`${groups.length} ${t("profile.stash.collectionsCount", "collection(s)")}`] : []),
+      ...(!itemsLoading && !hasMoreItems && !itemsError ? [
+        `${activeItems.length} ${t("profile.stash.itemsCount", "item(s)")}`,
+        `${activeGroupSourceCount} ${t("profile.stash.sourcesCount", "source(s)")}`,
+        `${activeGroupImageCount} ${t("profile.stash.imagesCount", "image(s)")}`,
+      ] : []),
     ],
     [
       activeGroupImageCount,
       activeGroupSourceCount,
       activeItems.length,
       groups.length,
+      groupNextToken,
+      hasMoreItems,
+      itemsError,
+      itemsLoading,
       t,
     ],
   );
@@ -1511,7 +1598,7 @@ export default function StashOverview({
             <div className="stash-collection-tab-row">
               <div className="stash-collection-tab-list">
                 {groups.map((group) => {
-                  const items = itemsByGroup[toRecordKey(group.id)] || [];
+                  const items = itemsByGroup[toRecordKey(group.id)];
                   return (
                     <button
                       key={group.id}
@@ -1528,10 +1615,10 @@ export default function StashOverview({
                         {group.name ||
                           t("profile.stash.groupName", "Collection")}
                       </span>
-                      <span className="stash-collection-tab-meta">
+                      {items && !moreItemPages[toRecordKey(group.id)] && <span className="stash-collection-tab-meta">
                         {items.length}{" "}
                         {t("profile.stash.itemsCount", "item(s)")}
-                      </span>
+                      </span>}
                     </button>
                   );
                 })}
@@ -1547,6 +1634,11 @@ export default function StashOverview({
                 </button>
               )}
             </div>
+
+            {groupNextToken && <Button className="mb-2" size="sm" variant="outline-dark" disabled={loadingGroups} onClick={() => void loadMoreGroups()}>
+              Load more collections
+            </Button>}
+            {waitingForGroup && !activeGroup && <Spinner size="sm" />}
 
             {activeGroup && (
               <div
@@ -1813,24 +1905,14 @@ export default function StashOverview({
                         </span>
                       ))}
                     </div>
-                    {activeTemporalSummary && (
+                    {activeTemporalSummary && !hasMoreItems && !itemsLoading && (
                       <div className="stash-temporal-summary">
                         {t(
                           "profile.stash.temporal.collection",
                           "Collection temporal fit",
                         )}
                         : {activeTemporalSummary}
-                        {profileTemporalSummary &&
-                          allItems.length !== activeItems.length && (
-                            <>
-                              {" · "}
-                              {t(
-                                "profile.stash.temporal.profile",
-                                "Across profile",
-                              )}
-                              : {profileTemporalSummary}
-                            </>
-                          )}
+
                       </div>
                     )}
                     {markerPlacement && (
@@ -1864,7 +1946,7 @@ export default function StashOverview({
                       <DismissibleCoachmark
                         id={`create-first-item:${profile.id}:${activeGroup.id}`}
                         visible={
-                          groups.length === 1 && activeItems.length === 0
+                          !itemsLoading && !hasMoreItems && !itemsError && groups.length === 1 && activeItems.length === 0
                         }
                         message="Create your first item and upload its images, then mark it on your collection photo."
                       >
@@ -1882,7 +1964,7 @@ export default function StashOverview({
                       </DismissibleCoachmark>
                     )}
                   </div>
-                  {activeItems.length === 0 && (
+                  {!itemsLoading && !hasMoreItems && !itemsError && activeItems.length === 0 && (
                     <div className="stash-empty-state stash-empty-state--compact">
                       <div className="fw-semibold mb-1">
                         {t("profile.stash.itemsEmptyTitle", "No items yet")}
@@ -1908,7 +1990,7 @@ export default function StashOverview({
                     </div>
                   )}
 
-                  {activeItems.length > 0 &&
+                  {activeItems.length > 0 && !itemsLoading && !hasMoreItems && !itemsError &&
                     filteredActiveItems.length === 0 && (
                       <div className="stash-empty-state stash-empty-state--compact">
                         <div className="small text-muted">
@@ -2120,6 +2202,13 @@ export default function StashOverview({
                       </div>
                     );
                   })}
+                  {itemsError && <div role="alert" className="text-danger">
+                    {itemsError} <Button variant="link" onClick={() => loadMoreItems.current()}>Retry</Button>
+                  </div>}
+                  {hasMoreItems && <Button size="sm" variant="outline-dark" disabled={itemsLoading} onClick={() => loadMoreItems.current()}>
+                    Load more items
+                  </Button>}
+                  {itemsLoading && <p role="status" className="text-muted">Loading items…</p>}
                 </section>
               </div>
             )}

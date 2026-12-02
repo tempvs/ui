@@ -43,9 +43,13 @@ export default function LibraryAdminPage() {
   const tab: AdminTab =
     tabParam === "requests" || tabParam === "proposals" ? tabParam : "members";
   const [loading, setLoading] = useState(true);
+  const [memberNextToken, setMemberNextToken] = useState<string>();
+  const [loadingMoreMembers, setLoadingMoreMembers] = useState(false);
   const [members, setMembers] = useState<LibraryMember[]>([]);
   const [userInfo, setUserInfo] = useState<LibraryViewer>(null);
   const [roleRequests, setRoleRequests] = useState<LibraryRoleRequest[]>([]);
+  const [auditNextToken, setAuditNextToken] = useState<string | null>(null);
+  const [loadingMoreAudit, setLoadingMoreAudit] = useState(false);
   const [nextToken, setNextToken] = useState<string | null>(null);
   const [roleAudit, setRoleAudit] = useState<LibraryRoleAuditEntry[]>([]);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -72,7 +76,7 @@ export default function LibraryAdminPage() {
     const resolvedProfiles = profiles.filter(
       (value): value is [string, Profile] => value !== null,
     );
-    setMemberProfiles(Object.fromEntries(resolvedProfiles));
+    setMemberProfiles((current) => ({ ...current, ...Object.fromEntries(resolvedProfiles) }));
   };
 
   const hydrateRoleRequestProfiles = async (
@@ -126,12 +130,32 @@ export default function LibraryAdminPage() {
         );
       const nextMembers = result.data?.members || [];
       setMembers(nextMembers);
+      setMemberNextToken(result.data?.nextToken);
       setUserInfo(viewer);
       void hydrateMemberProfiles(nextMembers);
     } catch (fetchError) {
       setError(getErrorMessage(fetchError));
     } finally {
       setLoading(false);
+    }
+  };
+  const loadMoreMembers = async () => {
+    if (!memberNextToken || loadingMoreMembers) return;
+    setLoadingMoreMembers(true);
+    setError(null);
+    try {
+      const result = await getAdminMembers(memberNextToken);
+      if (!result.ok) throw new Error("Unable to load more Library members.");
+      const nextMembers = result.data?.members || [];
+      setMembers((current) => [...new Map([...current, ...nextMembers].map((member) =>
+        [member.userId, member],
+      )).values()]);
+      setMemberNextToken(result.data?.nextToken);
+      void hydrateMemberProfiles(nextMembers);
+    } catch (cause) {
+      setError(getErrorMessage(cause));
+    } finally {
+      setLoadingMoreMembers(false);
     }
   };
   const loadRoleRequests = async () => {
@@ -152,6 +176,7 @@ export default function LibraryAdminPage() {
       setRoleRequests(requests);
       setNextToken(result.data?.nextToken || null);
       setRoleAudit(auditResult.data?.entries || []);
+      setAuditNextToken(auditResult.data?.nextToken || null);
       // Resolve the requesters in one Profile API call so the moderation list
       // uses the same linked avatar/name treatment as every other profile
       // list. A historical request can outlive a deleted profile, so retain
@@ -185,6 +210,7 @@ export default function LibraryAdminPage() {
       if (!result.ok) throw new Error("Unable to update the Library role.");
       const nextMembers = result.data?.members || [];
       setMembers(nextMembers);
+      setMemberNextToken(result.data?.nextToken);
       void hydrateMemberProfiles(nextMembers);
       setNotice(
         "Library role updated. The member must refresh their session before new permissions appear.",
@@ -205,6 +231,7 @@ export default function LibraryAdminPage() {
       if (!result.ok) throw new Error("Unable to assign the Library role.");
       const nextMembers = result.data?.members || [];
       setMembers(nextMembers);
+      setMemberNextToken(result.data?.nextToken);
       void hydrateMemberProfiles(nextMembers);
       setNotice(
         "Library role assigned. The member must refresh their session before new permissions appear.",
@@ -237,6 +264,24 @@ export default function LibraryAdminPage() {
       setUpdating(null);
     }
   };
+  const loadMoreAudit = async () => {
+    if (!auditNextToken || loadingMoreAudit) return;
+    setLoadingMoreAudit(true);
+    setError(null);
+    try {
+      const result = await getAdminRoleAudit({ size: PAGE_SIZE, nextToken: auditNextToken });
+      if (!result.ok) throw new Error("Unable to load more role history.");
+      const entries = result.data?.entries || [];
+      setRoleAudit((current) => [...current, ...entries]);
+      setAuditNextToken(result.data?.nextToken || null);
+      void hydrateRoleRequestProfiles([], entries);
+    } catch (cause) {
+      setError(getErrorMessage(cause));
+    } finally {
+      setLoadingMoreAudit(false);
+    }
+  };
+
   const loadMoreRoleRequests = async () => {
     if (!nextToken || loadingMore) return;
     setLoadingMore(true);
@@ -322,6 +367,9 @@ export default function LibraryAdminPage() {
           }}
         />
       )}
+      {!loading && tab === "members" && memberNextToken && <Button className="mt-2" variant="outline-dark" disabled={loadingMoreMembers || updating !== null} onClick={() => void loadMoreMembers()}>
+        Load more members
+      </Button>}
       {tab === "proposals" && <LibraryPendingProposalsContent />}
       {!loading && tab === "requests" && (
         <div className="d-flex flex-column gap-3">
@@ -330,7 +378,7 @@ export default function LibraryAdminPage() {
             aria-label="Role request history"
           >
             <h2 className="h5">Role request history</h2>
-            {roleAudit.length === 0 ? (
+            {roleAudit.length === 0 && !auditNextToken ? (
               <p className="text-muted mb-0">
                 No approvals, rejections, or direct assignments yet.
               </p>
@@ -355,6 +403,9 @@ export default function LibraryAdminPage() {
                 ))}
               </ol>
             )}
+            {auditNextToken && <Button className="mt-3" variant="outline-dark" disabled={loadingMoreAudit} onClick={() => void loadMoreAudit()}>
+              {loadingMoreAudit ? "Loading…" : "Load more history"}
+            </Button>}
           </section>
           {roleRequests.length === 0 && (
             <div className="tempvs-plain-message text-muted mb-0">

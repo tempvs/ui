@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Alert, Button, Modal } from "react-bootstrap";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import TextFilterInput from "../component/TextFilterInput";
@@ -23,11 +23,8 @@ import {
 import { Profile } from "../profile/profileTypes";
 import { PERIODS, PeriodBadge, type Period } from "../util/periods";
 import EventForm from "./EventForm";
-import { createEvent, EventDraft, listEvents, TempvsEvent } from "./eventApi";
-import {
-  overlapsHistoricalRange,
-  rangeFromInputs,
-} from "../search/publicSearchFilterContract";
+import { createEvent, EventDraft, searchEvents, TempvsEvent } from "./eventApi";
+import { rangeFromInputs } from "../search/publicSearchFilterContract";
 import "./events.css";
 
 export default function EventsPage() {
@@ -52,20 +49,78 @@ export default function EventsPage() {
   const [venue, setVenue] = useState<MapPlace | null>(null);
   const [historicalSite, setHistoricalSite] = useState<MapPlace | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [nextToken, setNextToken] = useState<string>();
+  const [searchError, setSearchError] = useState("");
+  const [retry, setRetry] = useState(0);
+  const searchRequest = useRef<AbortController | null>(null);
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
-    listEvents(controller.signal)
-      .then((result) => setEvents(result.content || []))
-      .catch((error) => {
-        if (error.name !== "AbortError") setError(error.message);
+    searchRequest.current = controller;
+    setLoading(true);
+    setLoadingMore(false);
+    setEvents([]);
+    setNextToken(undefined);
+    setSearchError("");
+    const timer = window.setTimeout(() => {
+      void searchEvents({
+        query: query.trim(),
+        periods: selectedPeriods,
+        ...rangeFromInputs(from, to),
+        venuePlaceId: venue?.id,
+        historicalSitePlaceId: historicalSite?.id,
+        signal: controller.signal,
       })
-      .finally(() => setLoading(false));
-    return () => controller.abort();
-  }, []);
+        .then((page) => {
+          if (controller.signal.aborted) return;
+          setEvents(page.content);
+          setNextToken(page.nextToken);
+        })
+        .catch((cause: Error) => {
+          if (!controller.signal.aborted) setSearchError(cause.message);
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setLoading(false);
+        });
+    }, 200);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query, selectedPeriods, from, to, venue, historicalSite, retry]);
+
+  const loadMore = async () => {
+    const signal = searchRequest.current?.signal;
+    if (!nextToken || loadingMore || !signal || signal.aborted) return;
+    setLoadingMore(true);
+    setSearchError("");
+    try {
+      const page = await searchEvents({
+        query: query.trim(),
+        periods: selectedPeriods,
+        ...rangeFromInputs(from, to),
+        venuePlaceId: venue?.id,
+        historicalSitePlaceId: historicalSite?.id,
+        nextToken,
+        signal,
+      });
+      if (signal.aborted) return;
+      setEvents((current) => {
+        const byId = new Map(current.map((event) => [event.id, event]));
+        page.content.forEach((event) => byId.set(event.id, event));
+        return [...byId.values()];
+      });
+      setNextToken(page.nextToken);
+    } catch (cause) {
+      if (!signal.aborted) setSearchError((cause as Error).message);
+    } finally {
+      if (!signal.aborted) setLoadingMore(false);
+    }
+  };
 
   useEffect(
     () =>
@@ -126,34 +181,11 @@ export default function EventsPage() {
     setVenue(null);
     setHistoricalSite(null);
   };
-  const visible = events.filter((event) => {
-    if (
-      !normalized &&
-      !selectedPeriods.length &&
-      !hasYearFilter &&
-      !venue &&
-      !historicalSite
-    ) {
-      return true;
-    }
-    const textMatch =
-      !normalized ||
-      `${event.name} ${event.description || ""}`
-        .toLocaleLowerCase()
-        .includes(normalized);
-    const venueMatch = !venue || event.venuePlaceId === venue.id;
-    const historicalSiteMatch =
-      !historicalSite || event.historicalSitePlaceId === historicalSite.id;
-    const periodMatch =
-      selectedPeriods.length === 0 ||
-      event.periods.some((eventPeriod) =>
-        selectedPeriods.includes(eventPeriod),
-      );
-    if (!textMatch || !venueMatch || !historicalSiteMatch || !periodMatch) {
-      return textMatch && venueMatch && historicalSiteMatch && periodMatch;
-    }
-    return !hasYearFilter || overlapsHistoricalRange(event, range);
-  });
+  const visible = events.filter(
+    (event) =>
+      (!venue || event.venuePlaceId === venue.id) &&
+      (!historicalSite || event.historicalSitePlaceId === historicalSite.id),
+  );
   const sortedVisible = [...visible].sort((left, right) => {
     if (sortOrder === "NAME_ASC") return left.name.localeCompare(right.name);
     if (sortOrder === "NAME_DESC") return right.name.localeCompare(left.name);
@@ -319,8 +351,21 @@ export default function EventsPage() {
               {loading && events.length === 0 && <EventResultsSkeleton />}
             </div>
             {loading && <p role="status">Loading events…</p>}
-            {!loading && !error && visible.length === 0 && (
+            {searchError && (
+              <Alert variant="danger" className="mt-3">
+                {searchError}{" "}
+                <Button variant="link" onClick={() => nextToken ? void loadMore() : setRetry((attempt) => attempt + 1)}>
+                  Retry
+                </Button>
+              </Alert>
+            )}
+            {!loading && !searchError && !nextToken && visible.length === 0 && (
               <p className="event-panel">No events found.</p>
+            )}
+            {nextToken && (
+              <Button className="mt-3" variant="outline-dark" disabled={loadingMore} onClick={() => void loadMore()}>
+                {loadingMore ? "Loading events…" : "Load more events"}
+              </Button>
             )}
           </div>
         </div>

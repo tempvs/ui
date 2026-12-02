@@ -46,7 +46,7 @@ import {
   followProfile,
   getFollowState,
   getPrivateProfilePin,
-  getFollowingProfiles,
+  getFollowingProfilesPage,
   fetchUserProfileByUserId,
   getProfileImages,
   unfollowProfile,
@@ -176,6 +176,7 @@ class ProfilePage extends Component<ProfilePageProps, ProfilePageState> {
       currentProfileId: null,
       followingProfiles: [],
       followingProfilesLoaded: false,
+      followingProfilesError: "",
       followStateLoaded: false,
       isFollowingCurrentProfile: false,
       clubProfileCreateVisible: false,
@@ -413,19 +414,33 @@ class ProfilePage extends Component<ProfilePageProps, ProfilePageState> {
     }
   }
 
-  fetchFollowingProfiles(profileId: Id | null | undefined) {
+  followingRead = 0;
+
+  fetchFollowingProfiles(profileId: Id | null | undefined, nextToken?: string) {
+    const read = ++this.followingRead;
     if (!profileId) {
-      this.setState({ followingProfiles: [], followingProfilesLoaded: true });
+      this.setState({ followingProfiles: [], followingProfilesLoaded: true, followingProfilesNextToken: undefined, followingProfilesError: "" });
       return;
     }
 
-    this.setState({ followingProfilesLoaded: false });
-    getFollowingProfiles(profileId)
-      .then((followingProfiles) =>
-        this.setState({ followingProfiles, followingProfilesLoaded: true }),
-      )
+    this.setState((state) => ({
+      followingProfiles: nextToken ? state.followingProfiles : [],
+      followingProfilesNextToken: nextToken,
+      followingProfilesLoaded: false,
+      followingProfilesError: "",
+    }));
+    getFollowingProfilesPage(profileId, nextToken)
+      .then((page) => {
+        if (this.followingRead !== read || this.state.profileId !== profileId) return;
+        this.setState((state) => ({
+          followingProfiles: [...(nextToken ? state.followingProfiles : []), ...page.content],
+          followingProfilesLoaded: true,
+          followingProfilesNextToken: page.nextToken,
+        }));
+      })
       .catch(() => {
-        this.setState({ followingProfiles: [], followingProfilesLoaded: true });
+        if (this.followingRead !== read || this.state.profileId !== profileId) return;
+        this.setState({ followingProfilesLoaded: true, followingProfilesError: "Unable to load followed profiles." });
       });
   }
 
@@ -1773,6 +1788,9 @@ class ProfilePage extends Component<ProfilePageProps, ProfilePageState> {
                   <ProfileFollowingPanel
                     profiles={this.state.followingProfiles}
                     loaded={this.state.followingProfilesLoaded}
+                    hasMore={Boolean(this.state.followingProfilesNextToken)}
+                    error={this.state.followingProfilesError}
+                    onLoadMore={() => this.fetchFollowingProfiles(this.state.profileId, this.state.followingProfilesNextToken)}
                     t={this.t.bind(this)}
                     hideWhenEmpty
                   />

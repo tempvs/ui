@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { Alert, Button, Modal } from 'react-bootstrap';
 import { FaCheck, FaTimes, FaUserMinus } from 'react-icons/fa';
 import ConfirmationModal from '../component/ConfirmationModal';
@@ -16,6 +16,7 @@ import {
   removeEventClubParticipation,
   unfollowEvent,
 } from './eventApi';
+import usePagedList, { type ListPage } from '../util/usePagedList';
 import EventParticipationCollectionPanel from './EventParticipationCollectionPanel';
 
 type Props = {
@@ -38,50 +39,54 @@ function loadProfile(profileId: string): Promise<Profile | null> {
   return new Promise(resolve => fetchProfileById(profileId, { onSuccess: resolve, onMissing: () => resolve(null), onError: () => resolve(null) }));
 }
 
+async function hydrateApplications(result: Promise<ListPage<EventApplication>>) {
+  const page = await result;
+  const profiles = new Map<string, Promise<Profile | null>>();
+  const clubs = new Map<string, Promise<Club | null>>();
+  for (const { profileId, clubId } of page.content) {
+    if (profileId && !profiles.has(profileId)) profiles.set(profileId, loadProfile(profileId));
+    if (clubId && !clubs.has(clubId)) clubs.set(clubId, getClub(clubId).catch(() => null));
+  }
+  const content = await Promise.all(page.content.map(async (application) => ({
+    application,
+    profile: application.profileId ? await profiles.get(application.profileId) : null,
+    club: application.clubId ? await clubs.get(application.clubId) : null,
+  })));
+  return { ...page, content };
+}
+
+function moreButton(page: { hasMore: boolean; loading: boolean; loadMore: () => void }, label: string) {
+  return page.hasMore ? (
+    <Button size="sm" variant="outline-dark" disabled={page.loading} onClick={page.loadMore}>
+      Load more {label}
+    </Button>
+  ) : undefined;
+}
+
 export default function EventPeoplePanels({ eventId, canManage, revision, onChanged, showPeople = true, showApprovals = true, showFollowers = showPeople, showParticipants = showPeople }: Props) {
-  const [followers, setFollowers] = useState<Profile[]>([]);
-  const [participantApplications, setParticipantApplications] = useState<EventApplication[]>([]);
-  const [pending, setPending] = useState<EventApplication[]>([]);
-  const [profilesById, setProfilesById] = useState<Record<string, Profile>>({});
-  const [clubsById, setClubsById] = useState<Record<string, Club>>({});
-  const [loading, setLoading] = useState(true);
+  const readFollowers = useCallback(async (token: string | undefined, signal: AbortSignal) => {
+    const page = await getEventFollowers(eventId, token, signal);
+    const profiles = await Promise.all(page.content.map(loadProfile));
+    return { ...page, content: profiles.filter((profile): profile is Profile => profile !== null) };
+  }, [eventId]);
+  const readParticipants = useCallback((token: string | undefined, signal: AbortSignal) =>
+    hydrateApplications(getEventParticipants(eventId, token, signal)), [eventId]);
+  const readPending = useCallback((token: string | undefined, signal: AbortSignal) =>
+    hydrateApplications(getEventApplications(eventId, token, signal)), [eventId]);
+  const followers = usePagedList(readFollowers, showFollowers, revision);
+  const participants = usePagedList(readParticipants, showParticipants, revision);
+  const pending = usePagedList(readPending, showApprovals && canManage, revision);
+  const applications = [...participants.items, ...pending.items];
+  const profilesById = Object.fromEntries(applications.flatMap(({ profile }) =>
+    profile ? [[String(profile.id), profile]] : [],
+  ));
+  const clubsById = Object.fromEntries(applications.flatMap(({ club }) =>
+    club ? [[String(club.id), club]] : [],
+  ));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [removal, setRemoval] = useState<Removal | null>(null);
   const [clubRemoval, setClubRemoval] = useState<ClubRemoval | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    setLoading(true); setError('');
-    const load = async () => {
-      try {
-        let queueError = '';
-        const [followerPage, participantPage, applicationPage] = await Promise.all([
-          showFollowers ? getEventFollowers(eventId) : Promise.resolve({ content: [] }),
-          showParticipants ? getEventParticipants(eventId) : Promise.resolve({ content: [] }),
-          showApprovals && canManage ? getEventApplications(eventId).catch(caught => { queueError = (caught as Error).message; return { content: [] }; }) : Promise.resolve({ content: [] }),
-        ]);
-        const applications = [...participantPage.content, ...applicationPage.content];
-        const ids = Array.from(new Set([...followerPage.content, ...applications.map(value => value.profileId).filter((value): value is string => Boolean(value))]));
-        const clubIds = Array.from(new Set(applications.map(value => value.clubId).filter((value): value is string => Boolean(value))));
-        const [loaded, loadedClubs] = await Promise.all([
-          Promise.all(ids.map(loadProfile)),
-          Promise.all(clubIds.map(clubId => getClub(clubId).catch(() => null))),
-        ]);
-        const availableProfiles = loaded.filter((profile): profile is Profile => profile !== null);
-        if (!active) return;
-        const byId = Object.fromEntries(availableProfiles.map(profile => [String(profile.id), profile]));
-        setProfilesById(byId);
-        setClubsById(Object.fromEntries(loadedClubs.filter((club): club is Club => club !== null).map(club => [String(club.id), club])));
-        setFollowers(followerPage.content.map(id => byId[id]).filter(Boolean));
-        setParticipantApplications(participantPage.content);
-        setPending(applicationPage.content);
-        setError(queueError);
-      } catch (caught) { if (active) setError((caught as Error).message); }
-      finally { if (active) setLoading(false); }
-    };
-    void load(); return () => { active = false; };
-  }, [canManage, eventId, revision, showApprovals, showFollowers, showParticipants]);
 
   const decide = async (application: EventApplication, decision: 'approve' | 'reject') => {
     setBusy(true); setError('');
@@ -114,9 +119,9 @@ export default function EventPeoplePanels({ eventId, canManage, revision, onChan
   return <div className="event-people-panels">
     {error && <Alert variant="danger">{error}</Alert>}
     <div className="event-people-grid">
-      {showFollowers && <ProfileCollectionPanel title="Followers" profiles={followers} filterPlaceholder="Filter followers" emptyText="No followers yet." loading={loading} renderActions={profile => canManage ? <Button size="sm" variant="outline-danger" aria-label="Remove follower" title="Remove follower" onClick={() => setRemoval({ kind: 'follower', profile })}><RemoveIcon aria-hidden="true" /></Button> : null} />}
-      {showParticipants && <EventParticipationCollectionPanel title="Members" applications={participantApplications} profilesById={profilesById} clubsById={clubsById} filterPlaceholder="Filter members" emptyText="No approved members yet." loading={loading} renderActions={(application, profile) => canManage ? <Button size="sm" variant="outline-danger" aria-label="Remove member" title="Remove member" onClick={() => setRemoval({ kind: 'participant', profile, application })}><RemoveIcon aria-hidden="true" /></Button> : null} renderClubActions={canManage ? (club, applications) => <Button className="club-icon-action" size="sm" variant="outline-danger" aria-label="Remove club participation" title="Remove club participation" onClick={() => setClubRemoval({ club, applications })}><RemoveIcon aria-hidden="true" /></Button> : undefined} />}
-      {showApprovals && canManage && <EventParticipationCollectionPanel title="Participation applications" applications={pending} profilesById={profilesById} clubsById={clubsById} filterPlaceholder="Filter applications" emptyText="No applications are waiting for event approval." loading={loading} renderActions={application => <div className="event-review-actions"><Button size="sm" variant="outline-success" disabled={busy} aria-label="Approve application" onClick={() => void decide(application, 'approve')}><ApproveIcon aria-hidden="true" /></Button><Button size="sm" variant="outline-danger" disabled={busy} aria-label="Reject application" onClick={() => void decide(application, 'reject')}><RejectIcon aria-hidden="true" /></Button></div>} />}
+      {showFollowers && <ProfileCollectionPanel title="Followers" profiles={followers.items} filterPlaceholder="Filter followers" emptyText="No followers yet." loading={followers.loading} error={followers.error} onRetry={followers.loadMore} headerAction={moreButton(followers, "followers")} renderActions={profile => canManage ? <Button size="sm" variant="outline-danger" aria-label="Remove follower" title="Remove follower" onClick={() => setRemoval({ kind: 'follower', profile })}><RemoveIcon aria-hidden="true" /></Button> : null} />}
+      {showParticipants && <EventParticipationCollectionPanel title="Members" applications={participants.items.map(({ application }) => application)} profilesById={profilesById} clubsById={clubsById} filterPlaceholder="Filter members" emptyText="No approved members yet." loading={participants.loading} error={participants.error} onRetry={participants.loadMore} headerAction={moreButton(participants, "members")} renderActions={(application, profile) => canManage ? <Button size="sm" variant="outline-danger" aria-label="Remove member" title="Remove member" onClick={() => setRemoval({ kind: 'participant', profile, application })}><RemoveIcon aria-hidden="true" /></Button> : null} renderClubActions={canManage ? (club, applications) => <Button className="club-icon-action" size="sm" variant="outline-danger" aria-label="Remove club participation" title="Remove club participation" onClick={() => setClubRemoval({ club, applications })}><RemoveIcon aria-hidden="true" /></Button> : undefined} />}
+      {showApprovals && canManage && <EventParticipationCollectionPanel title="Participation applications" applications={pending.items.map(({ application }) => application)} profilesById={profilesById} clubsById={clubsById} filterPlaceholder="Filter applications" emptyText="No applications are waiting for event approval." loading={pending.loading} error={pending.error} onRetry={pending.loadMore} headerAction={moreButton(pending, "applications")} renderActions={application => <div className="event-review-actions"><Button size="sm" variant="outline-success" disabled={busy} aria-label="Approve application" onClick={() => void decide(application, 'approve')}><ApproveIcon aria-hidden="true" /></Button><Button size="sm" variant="outline-danger" disabled={busy} aria-label="Reject application" onClick={() => void decide(application, 'reject')}><RejectIcon aria-hidden="true" /></Button></div>} />}
     </div>
     <ConfirmationModal show={removal != null} title={removal?.kind === 'follower' ? 'Remove follower' : 'Remove member'} message={removal ? <>Remove <strong>{buildProfileLabel(removal.profile)}</strong> from this event?</> : ''} confirmLabel="Remove" busy={busy} onHide={() => { if (!busy) setRemoval(null); }} onConfirm={() => void confirmRemoval()} />
     <Modal show={clubRemoval != null} onHide={() => { if (!busy) setClubRemoval(null); }} centered>
