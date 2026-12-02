@@ -10,6 +10,7 @@ import {
 import { Profile } from "../profile/profileTypes";
 import { type Period } from "../util/periods";
 import type { HistoricalYearInput } from "../component/HistoricalRangeFilter";
+import EntityDetailPage from "../component/EntityDetailPage";
 import PageLayout from "../component/PageLayout";
 import { PageColumn, PageColumns } from "../component/PageColumns";
 import SectionBreadcrumb from "../component/SectionBreadcrumb";
@@ -409,7 +410,7 @@ export default function EventPage() {
       }}
     >
       {error && <Alert variant="danger">{error}</Alert>}
-      <article className="event-detail">
+      <EntityDetailPage>
         <PageColumns variant="three" className="event-page-layout">
           <PageColumn>
             <EventPhotoPanel
@@ -525,7 +526,7 @@ export default function EventPage() {
           canCreate={canManage}
         />
         */}
-      </article>
+      </EntityDetailPage>
       <Modal
         show={applyOpen}
         onHide={() => {
