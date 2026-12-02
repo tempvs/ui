@@ -3343,6 +3343,13 @@ button.stash-item-media-empty:disabled {
   max-width: min(52rem, 70%);
 }
 
+@media (max-width: 575px) {
+  .chat-message-card-map {
+    width: 100%;
+    max-width: 100%;
+  }
+}
+
 .chat-message-card-map .chat-map-reference-attachment {
   width: 100%;
   max-width: none;

@@ -1,0 +1,149 @@
+/* A stored map attachment is used by posts and chat alike. Keeping its
+ * presentation here means neither feature owns the shared map surface. */
+.map-reference-attachment {
+  border: 1px solid rgba(107, 89, 61, 0.2);
+  border-radius: 0.45rem;
+  margin-top: 0.8rem;
+  overflow: hidden;
+  background: #fcfaf6;
+}
+
+.map-reference-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.45rem 0.65rem;
+}
+
+.map-reference-canvas {
+  height: 11rem;
+  overflow: hidden;
+  border-top: 1px solid rgba(107, 89, 61, 0.16);
+  border-bottom: 1px solid rgba(107, 89, 61, 0.16);
+}
+
+.chat-map-reference-attachment .map-reference-canvas {
+  height: 19rem;
+}
+
+.chat-map-reference-attachment {
+  width: 100%;
+  max-width: none;
+}
+
+.post-map-reference-attachment .map-reference-canvas {
+  height: 16.5rem;
+}
+
+/* MapCanvas normally reserves a full-page map height. An embedded map must
+ * instead exactly inherit its card/modal viewport; otherwise WebGL uses a
+ * taller buffer than the clipped element and pans or zooms into cut edges. */
+.map-reference-canvas .map-canvas-shell {
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.static-map-preview {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #b9d7e5;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.static-map-preview-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.static-map-preview-thumbnail {
+  position: absolute;
+  z-index: 1;
+  width: 2.35rem;
+  height: 2.35rem;
+  transform: translate(-50%, -50%);
+  object-fit: cover;
+  border: 2px solid #fffdf7;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgba(45, 36, 25, 0.45);
+}
+
+.static-map-preview-thumbnail-club {
+  border-color: #8a5a44;
+}
+
+.static-map-preview-thumbnail-source {
+  border-color: #6d7c4a;
+}
+
+@media (max-width: 767.98px) {
+  .map-reference-modal-dialog {
+    min-height: 0;
+    margin: 1rem;
+  }
+
+  .map-reference-modal-dialog .modal-content {
+    max-height: calc(100dvh - 2rem);
+  }
+
+  .map-reference-modal-footer {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.4rem;
+    flex-wrap: nowrap;
+  }
+
+  .map-reference-modal-footer .btn {
+    min-width: 0;
+    padding-inline: 0.45rem;
+  }
+}
+
+.map-reference-open {
+  cursor: pointer;
+}
+
+.map-reference-open:focus-visible {
+  outline: 2px solid #6b593d;
+  outline-offset: -2px;
+}
+
+.map-reference-open-link {
+  position: relative;
+  z-index: 1;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  display: inline-block;
+  min-height: 2.75rem;
+  padding: 0.6rem 0.75rem;
+  border: 0;
+  background: transparent;
+  color: #4d3d24;
+  font-size: 0.875rem;
+  text-decoration: underline;
+}
+
+.map-reference-modal-canvas .map-reference-canvas {
+  height: min(62vh, 34rem);
+  border: 1px solid rgba(107, 89, 61, 0.16);
+}
+
+.map-reference-attachment > a {
+  display: inline-block;
+  padding: 0.4rem 0.65rem;
+}
+
+.selected-map-preview { display: flex; align-items: center; gap: .45rem; width: 100%; padding: .35rem .5rem; border: 1px solid rgba(107,89,61,.22); border-radius: .35rem; background: #fcfaf6; font-size: .82rem; }
+.selected-map-preview button { margin-left: auto; color: #8d3434; }
+
+@media (max-width: 575px) {
+  .chat-map-reference-attachment .map-reference-canvas {
+    height: 15rem;
+  }
+}

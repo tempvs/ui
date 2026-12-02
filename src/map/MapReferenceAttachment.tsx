@@ -26,6 +26,8 @@ import ProfileSearchPicker from "../profile/components/ProfileSearchPicker";
 import type { Profile } from "../profile/profileTypes";
 import { getProfileClubs, type Club } from "../club/clubApi";
 
+import "./map-reference.css";
+
 const Globe = GlobeIcon as React.ComponentType<{ "aria-hidden"?: boolean }>;
 const Copy = LinkIcon as React.ComponentType<{ "aria-hidden"?: boolean }>;
 const Save = FloppyDiskIcon as React.ComponentType<{ "aria-hidden"?: boolean }>;
