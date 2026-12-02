@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { FaAngleDown, FaAngleRight } from "react-icons/fa";
+import { FaAngleRight } from "react-icons/fa";
 import { Link } from "react-router-dom";
 import "./sectionBreadcrumb.css";
 
@@ -124,7 +124,7 @@ function BreadcrumbSwitcher({ switcher }: BreadcrumbSwitcherProps) {
       <button
         ref={toggleRef}
         type="button"
-        className="breadcrumb-switcher-toggle"
+        className="btn btn-link btn-sm p-0 text-decoration-none dropdown-toggle breadcrumb-switcher-toggle"
         id={switcher.id}
         aria-label={switcher.label}
         title={switcher.label}
@@ -134,9 +134,7 @@ function BreadcrumbSwitcher({ switcher }: BreadcrumbSwitcherProps) {
           focusOnOpen.current = !expanded && event.detail === 0;
           setOpen(!expanded);
         }}
-      >
-        <FaAngleDown aria-hidden="true" />
-      </button>
+      />
       {expanded && (
         <div
           ref={menuRef}
