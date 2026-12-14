@@ -2827,7 +2827,6 @@ button.stash-item-media-empty:disabled {
   .stash-item-list-card {
     grid-template-columns: auto 3rem minmax(0, 1fr);
     align-items: stretch;
-    height: 3rem;
     padding: 0.15rem 0.2rem;
   }
 
@@ -2867,10 +2866,9 @@ button.stash-item-media-empty:disabled {
   .stash-item-thumb-shell {
     grid-column: 2;
     grid-row: 1;
+    align-self: center;
     width: 3rem;
-    height: 100%;
-    min-height: 0;
-    aspect-ratio: auto;
+    height: 3rem;
   }
 
   .stash-item-list-card:not(.has-marker-controls) .stash-item-thumb-shell {
@@ -2919,7 +2917,6 @@ button.stash-item-media-empty:disabled {
     min-height: 1rem;
     padding: 0.02rem 0.24rem;
     font-size: 0.6rem;
-    white-space: nowrap;
   }
 
   .stash-item-list-card .stash-meta-row {
@@ -2929,7 +2926,7 @@ button.stash-item-media-empty:disabled {
   .stash-item-list-copy {
     grid-column: 3;
     grid-row: 1;
-    padding-right: 2rem;
+    overflow-wrap: anywhere;
   }
 
   .stash-item-list-card:not(.has-marker-controls) .stash-item-list-copy {
