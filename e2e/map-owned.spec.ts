@@ -71,7 +71,7 @@ test("public personal-map objects and profile checkboxes load before thumbnails"
     releaseImages = resolve;
   });
   const personal = {
-    id: "personal",
+    id: "615480cb-12e2-4cbd-a033-5aa81517e379",
     userId: "owner",
     type: "USER",
     firstName: "Marcus",
@@ -80,6 +80,7 @@ test("public personal-map objects and profile checkboxes load before thumbnails"
   };
   const persona = {
     id: "persona",
+    alias: "lucius-archer",
     userId: "owner",
     type: "CLUB",
     firstName: "Lucius",
@@ -152,6 +153,19 @@ test("public personal-map objects and profile checkboxes load before thumbnails"
       return route.fulfill({ json: { items: [place] } });
     if (path === "/api/profile/profiles")
       return route.fulfill({ json: [personal, persona] });
+    if (path === "/api/club/clubs/club")
+      return route.fulfill({
+        json: {
+          id: "club",
+          alias: "roman-legion",
+          name: "Legion",
+          period: "CLASSICAL_ANTIQUITY",
+          creatorUserId: "owner",
+          adminUserIds: [],
+          canManage: false,
+          canManageAdmins: false,
+        },
+      });
     if (path === "/api/images/lookup") {
       await imagesGate;
       return route.fulfill({
@@ -185,6 +199,21 @@ test("public personal-map objects and profile checkboxes load before thumbnails"
     releaseImages();
     await expect(page.locator(".map-owned-marker img")).toHaveCount(4);
     await expect(page.locator(".map-owned-marker")).toHaveCount(4);
+    await page.getByRole("button", { name: "Open Lucius" }).hover();
+    await expect(page.getByRole("link", { name: "Lucius" })).toHaveAttribute(
+      "href",
+      "/profile/lucius-archer",
+    );
+    await page.getByRole("button", { name: "Open Legion" }).focus();
+    await expect(page.getByRole("link", { name: "Legion" })).toHaveAttribute(
+      "href",
+      "/clubs/roman-legion",
+    );
+    await page.getByRole("button", { name: "Open Marcus" }).focus();
+    await expect(page.getByRole("link", { name: "Marcus" })).toHaveAttribute(
+      "href",
+      `/profile/${personal.id}`,
+    );
     await expect(
       page.getByRole("checkbox", { name: "Reenactment profile: Lucius" }),
     ).toBeChecked();

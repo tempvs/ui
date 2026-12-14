@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type * as GeoJSON from "geojson";
 import type { GeoJSONSource } from "maplibre-gl";
+import { getClub } from "../club/clubApi";
+import { getProfilesByIds } from "../profile/profileApi";
+import { SharedReadCache } from "../util/sharedRead";
 import { maplibregl } from "./mapLibre";
 import "maplibre-gl/dist/maplibre-gl.css";
 import {
@@ -104,6 +107,7 @@ type OwnedMarkerInstance = {
 };
 
 const BASEMAP_URL = "/maps/basemap.geojson";
+const markerAliasReads = new SharedReadCache<string | undefined>(30_000, 100);
 let basemapPreload: Promise<GeoJSON.FeatureCollection | null> | undefined;
 
 /** Start warming the complete self-hosted world before MapLibre asks for its
@@ -1176,9 +1180,8 @@ function addMarkerLayers(
       anchor: "left",
       offset: [14, 0],
       maxWidth: "18rem",
-    })
-      .setLngLat(coordinatesFromFeature(feature))
-      .setDOMContent(markerLinksPopover(marker));
+    }).setLngLat(coordinatesFromFeature(feature));
+    setMarkerLinks(popup, marker);
     showMapPopup(map, popup);
     if (!persistent) {
       entityHoverPopup = popup;
@@ -1262,7 +1265,7 @@ function markerColour(): maplibregl.ExpressionSpecification {
 type LinkedMarker = Pick<
   MapThumbnailMarker,
   "entityType" | "entityId" | "placeId" | "placeName" | "label"
-> & { placeReference?: string };
+> & { path?: string; placeReference?: string };
 type LinkableMarker = LinkedMarker &
   Pick<MapThumbnailMarker, "latitude" | "longitude">;
 
@@ -1290,9 +1293,8 @@ function addMarkerLinksPopup(
       // the popup disappear before the pointer reaches its links.
       offset: [markerOffset[0], markerOffset[1] - 18],
       maxWidth: "18rem",
-    })
-      .setLngLat([marker.longitude, marker.latitude])
-      .setDOMContent(markerLinksPopover(marker));
+    }).setLngLat([marker.longitude, marker.latitude]);
+    setMarkerLinks(nextPopup, marker);
     popup = nextPopup;
     nextPopup.once("close", () => {
       if (popup === nextPopup) popup = null;
@@ -1311,14 +1313,46 @@ function addMarkerLinksPopup(
   };
 }
 
-function markerLinksPopover(marker: LinkedMarker): HTMLDivElement {
+function setMarkerLinks(popup: maplibregl.Popup, marker: LinkedMarker): void {
   const container = document.createElement("div");
   container.className = "map-marker-popover";
   container.addEventListener("click", (event) => event.stopPropagation());
   const entityLink = document.createElement("a");
   entityLink.className = "map-marker-resource-link";
-  entityLink.href = entityPath(marker.entityType, marker.entityId);
   entityLink.textContent = marker.label;
+  const fallback = entityPath(marker.entityType, marker.entityId);
+  const { entityType, entityId, path } = marker;
+  if (
+    (path && path !== fallback) ||
+    (entityType !== "PROFILE" && entityType !== "CLUB")
+  ) {
+    entityLink.href = path || fallback;
+  } else {
+    const controller = new AbortController();
+    popup.once("close", () => controller.abort());
+    // Look up only opened cards so broad searches don't fetch every club.
+    void markerAliasReads
+      .read(
+        `${entityType}:${entityId}`,
+        async (signal) => {
+          const entity = entityType === "CLUB"
+            ? await getClub(entityId, signal)
+            : (await getProfilesByIds([entityId], signal)).find(
+                (profile) => profile.id === entityId,
+              );
+          return entity?.alias?.trim() || undefined;
+        },
+        controller.signal,
+      )
+      .then(
+        (alias) => {
+          entityLink.href = alias ? entityPath(entityType, alias) : fallback;
+        },
+        () => {
+          if (!controller.signal.aborted) entityLink.href = fallback;
+        },
+      );
+  }
   const placeLink = document.createElement("a");
   placeLink.className = "map-marker-place-link";
   placeLink.href = placePath(marker.placeReference || marker.placeId);
@@ -1327,7 +1361,7 @@ function markerLinksPopover(marker: LinkedMarker): HTMLDivElement {
   // when the location was assigned to the resource.
   placeLink.textContent = marker.placeName;
   container.append(entityLink, placeLink);
-  return container;
+  popup.setDOMContent(container);
 }
 
 function placePath(
