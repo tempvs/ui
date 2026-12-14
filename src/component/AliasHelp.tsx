@@ -14,6 +14,11 @@ const descriptions = defineMessages({
     defaultMessage:
       "An alias is the short name at the end of the club’s web address in your browser.",
   },
+  event: {
+    id: "alias.help.event",
+    defaultMessage:
+      "An alias is the short name at the end of the event’s web address in your browser.",
+  },
   place: {
     id: "alias.help.place",
     defaultMessage:

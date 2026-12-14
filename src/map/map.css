@@ -580,15 +580,19 @@
 
 .map-marker-popover {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 0.2rem;
   color: #332c24;
   font-size: 0.82rem;
 }
 
 .map-marker-popover a {
+  color: inherit;
+}
+
+.map-marker-resource-link span {
   display: block;
   overflow: hidden;
-  color: inherit;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -603,7 +607,16 @@
 }
 
 .map-marker-place-link {
+  align-self: end;
+  display: grid;
+  min-width: 1.75rem;
+  min-height: 1.75rem;
+  place-items: center;
   color: #5c4b37 !important;
+}
+
+.map-marker-location {
+  font-weight: 400;
 }
 /* Authenticated, viewer-scoped content uses DOM markers so avatars and club
  * photos retain their familiar thumbnail treatment. Public discovery remains
@@ -621,6 +634,7 @@
   color: #fff;
   box-shadow: 0 0.1rem 0.35rem rgb(38 29 17 / 48%);
   cursor: pointer;
+  text-decoration: none;
   transition: opacity 120ms ease-out;
 }
 

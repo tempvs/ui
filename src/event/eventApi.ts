@@ -55,6 +55,7 @@ export type EventImage = {
 
 export type TempvsEvent = {
   id: string;
+  alias?: string | null;
   ownerProfileId: string;
   adminProfileIds: string[];
   adminRoles?: Record<string, string>;
@@ -89,6 +90,7 @@ export type EventDraft = Pick<
   TempvsEvent,
   | "ownerProfileId"
   | "name"
+  | "alias"
   | "description"
   | "periods"
   | "autoApproveParticipation"

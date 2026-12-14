@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Modal } from "react-bootstrap";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   fetchClubProfiles,
   fetchCurrentUserInfo,
@@ -41,6 +41,7 @@ import "./events.css";
 
 export default function EventPage() {
   const { eventId = "" } = useParams();
+  const navigate = useNavigate();
   const [item, setItem] = useState<TempvsEvent | null>(null);
   const [privatePin, setPrivatePin] = useState<{
     latitude: number;
@@ -232,6 +233,7 @@ export default function EventPage() {
     });
     let next = current;
     if (field === "name") next = { ...current, name: String(value) };
+    if (field === "alias") next = { ...current, alias: String(value) || null };
     if (field === "description")
       next = { ...current, description: String(value) || null };
     if (field === "periods") next = { ...current, periods: value as Period[] };
@@ -302,6 +304,7 @@ export default function EventPage() {
         {
           ownerProfileId: current.ownerProfileId,
           name: current.name,
+          ...(field === "alias" ? { alias: current.alias } : {}),
           description: current.description,
           periods: current.periods,
           autoApproveParticipation: current.autoApproveParticipation || false,
@@ -317,6 +320,10 @@ export default function EventPage() {
         current.version,
       );
       replaceItem(saved);
+      const reference = saved.alias || saved.id;
+      if (field === "alias" && reference !== eventId) {
+        navigate(`/events/${encodeURIComponent(reference)}`, { replace: true });
+      }
       setFieldStatuses((statuses) => ({ ...statuses, [field]: "saved" }));
     } catch (error) {
       const message = (error as Error).message;

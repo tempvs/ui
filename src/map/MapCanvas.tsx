@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type * as GeoJSON from "geojson";
 import type { GeoJSONSource } from "maplibre-gl";
 import { getClub } from "../club/clubApi";
+import { getEvent } from "../event/eventApi";
 import { getProfilesByIds } from "../profile/profileApi";
 import { SharedReadCache } from "../util/sharedRead";
 import { maplibregl } from "./mapLibre";
@@ -482,8 +483,9 @@ function InteractiveMapCanvas({
         existing.dispose();
         ownedMarkerInstances.current.delete(ownedMarker.key);
       }
-      const element = document.createElement("button");
-      element.type = "button";
+      const element = document.createElement("a");
+      element.href = ownedMarker.path;
+      element.setAttribute("role", "link");
       // MapLibre appends DOM markers before its next render has calculated
       // their screen transform. Keep that unpositioned frame invisible: when
       // profile filters add a marker during a camera fit it would otherwise
@@ -523,10 +525,16 @@ function InteractiveMapCanvas({
         mapGestureEvents.forEach((eventName) =>
           element.removeEventListener(eventName, stopMapGesture),
         );
+      const selection = new AbortController();
       element.addEventListener("click", (event) => {
-        event.preventDefault();
         event.stopPropagation();
-        ownedMarkerSelectRef.current?.(ownedMarker);
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        const select = ownedMarkerSelectRef.current;
+        if (!select) return;
+        event.preventDefault();
+        void resolveMarkerPath(ownedMarker, selection.signal).then((path) => {
+          if (!selection.signal.aborted) select({ ...ownedMarker, path });
+        });
       });
       const disposePopup = addMarkerLinksPopup(
         mapInstance,
@@ -556,6 +564,7 @@ function InteractiveMapCanvas({
         marker,
         contentKey,
         dispose: () => {
+          selection.abort();
           window.cancelAnimationFrame(revealFrame);
           disposeMapGestures();
           disposePopup();
@@ -878,7 +887,7 @@ function mapMarkerElement(
 }
 
 function addMarkerFallback(
-  element: HTMLButtonElement,
+  element: HTMLElement,
   marker: Pick<MapThumbnailMarker, "entityType" | "label">,
 ): void {
   const fallback = document.createElement("span");
@@ -1294,7 +1303,7 @@ function addMarkerLinksPopup(
       offset: [markerOffset[0], markerOffset[1] - 18],
       maxWidth: "18rem",
     }).setLngLat([marker.longitude, marker.latitude]);
-    setMarkerLinks(nextPopup, marker);
+    setMarkerLinks(nextPopup, marker, trigger);
     popup = nextPopup;
     nextPopup.once("close", () => {
       if (popup === nextPopup) popup = null;
@@ -1313,55 +1322,67 @@ function addMarkerLinksPopup(
   };
 }
 
-function setMarkerLinks(popup: maplibregl.Popup, marker: LinkedMarker): void {
+function setMarkerLinks(
+  popup: maplibregl.Popup,
+  marker: LinkedMarker,
+  trigger?: HTMLElement,
+): void {
   const container = document.createElement("div");
   container.className = "map-marker-popover";
   container.addEventListener("click", (event) => event.stopPropagation());
   const entityLink = document.createElement("a");
   entityLink.className = "map-marker-resource-link";
-  entityLink.textContent = marker.label;
-  const fallback = entityPath(marker.entityType, marker.entityId);
-  const { entityType, entityId, path } = marker;
-  if (
-    (path && path !== fallback) ||
-    (entityType !== "PROFILE" && entityType !== "CLUB")
-  ) {
-    entityLink.href = path || fallback;
-  } else {
-    const controller = new AbortController();
-    popup.once("close", () => controller.abort());
-    // Look up only opened cards so broad searches don't fetch every club.
-    void markerAliasReads
-      .read(
-        `${entityType}:${entityId}`,
-        async (signal) => {
-          const entity = entityType === "CLUB"
-            ? await getClub(entityId, signal)
-            : (await getProfilesByIds([entityId], signal)).find(
-                (profile) => profile.id === entityId,
-              );
-          return entity?.alias?.trim() || undefined;
-        },
-        controller.signal,
-      )
-      .then(
-        (alias) => {
-          entityLink.href = alias ? entityPath(entityType, alias) : fallback;
-        },
-        () => {
-          if (!controller.signal.aborted) entityLink.href = fallback;
-        },
-      );
-  }
+  entityLink.setAttribute("aria-label", marker.label);
+  const name = document.createElement("span");
+  name.textContent = marker.label;
+  const location = document.createElement("span");
+  location.className = "map-marker-location";
+  location.textContent = marker.placeName;
+  entityLink.append(name, location);
+  const controller = new AbortController();
+  popup.once("close", () => controller.abort());
+  void resolveMarkerPath(marker, controller.signal).then((path) => {
+    if (controller.signal.aborted) return;
+    entityLink.href = path;
+    if (trigger instanceof HTMLAnchorElement) trigger.href = path;
+  });
   const placeLink = document.createElement("a");
   placeLink.className = "map-marker-place-link";
   placeLink.href = placePath(marker.placeReference || marker.placeId);
-  // A reference (alias or UUID) belongs in the URL, not in the visible
-  // tooltip. The marker retains the exact historical/canonical name selected
-  // when the location was assigned to the resource.
-  placeLink.textContent = marker.placeName;
+  placeLink.textContent = "↗";
+  placeLink.title = `Open place: ${marker.placeName}`;
+  placeLink.setAttribute("aria-label", placeLink.title);
   container.append(entityLink, placeLink);
   popup.setDOMContent(container);
+}
+
+async function resolveMarkerPath(
+  marker: LinkedMarker,
+  signal: AbortSignal,
+): Promise<string> {
+  const { entityType, entityId, path } = marker;
+  const fallback = entityPath(entityType, entityId);
+  if ((path && path !== fallback) || entityType === "SOURCE") return path || fallback;
+  // Read aliases only when a marker is used so broad searches stay inexpensive.
+  const alias = await markerAliasReads
+    .read(
+      `${entityType}:${entityId}`,
+      async (requestSignal) => {
+        switch (entityType) {
+          case "CLUB":
+            return (await getClub(entityId, requestSignal)).alias?.trim();
+          case "EVENT":
+            return (await getEvent(entityId, requestSignal)).alias?.trim();
+          case "PROFILE": {
+            const profiles = await getProfilesByIds([entityId], requestSignal);
+            return profiles.find((profile) => profile.id === entityId)?.alias?.trim();
+          }
+        }
+      },
+      signal,
+    )
+    .catch(() => undefined);
+  return alias ? entityPath(entityType, alias) : fallback;
 }
 
 function placePath(

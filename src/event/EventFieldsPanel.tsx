@@ -6,6 +6,8 @@ import { SaveStatus } from "../component/EditableFieldRow";
 import EditableSelectFieldRow from "../component/EditableSelectFieldRow";
 import EditableFieldRow from "../component/EditableFieldRow";
 import EditableTextFieldRow from "../component/EditableTextFieldRow";
+import AliasHelp from "../component/AliasHelp";
+import AliasInput from "../component/AliasInput";
 import InlineEditableText from "../component/InlineEditableText";
 import { HistoricalYearInput } from "../component/HistoricalRangeFilter";
 import EditableHistoricalRangeField from "../component/EditableHistoricalRangeField";
@@ -17,9 +19,11 @@ import { loadEventRelatedMapContent } from "../map/ownedMapContent";
 import { TempvsEvent } from "./eventApi";
 import TimeZonePicker from "./TimeZonePicker";
 import { formatAppDateTime } from "../i18n/appLocale";
+import { formatAlias } from "../util/formatAlias";
 
 export type EventField =
   | "name"
+  | "alias"
   | "description"
   | "periods"
   | "kind"
@@ -88,6 +92,22 @@ export default function EventFieldsPanel({
         textClassName="event-info-title"
         className="event-info-title-field mb-3"
       />
+      {(editable || event.alias) && (
+        <EditableTextFieldRow
+          label={
+            <span className="d-inline-flex align-items-center gap-1">
+              Alias <AliasHelp kind="event" />
+            </span>
+          }
+          editable={editable}
+          inputAs={AliasInput}
+          value={event.alias || ""}
+          readOnlyValue={formatAlias(event.alias) || "-"}
+          onChange={(input) => onChange("alias", input.target.value)}
+          onBlur={() => onBlur("alias")}
+          status={statuses.alias}
+        />
+      )}
       <EditableDescriptionField
         label="Description"
         editable={editable}

@@ -192,6 +192,7 @@ function clubLocations(club: Club): RelatedLocation[] {
       label: club.name,
       placeId: club.locationPlaceId,
       placeName: club.location,
+      alias: club.alias,
       thumbnailUrl: club.photoThumbnailUrl || club.photoUrl,
     },
   ];
@@ -249,6 +250,7 @@ function eventLocations(event: TempvsEvent): RelatedLocation[] {
       label: event.name,
       placeId: event.venuePlaceId,
       placeName: event.venuePlaceName,
+      alias: event.alias,
       thumbnailUrl: event.image?.thumbnailUrl || event.image?.url,
     },
     {
@@ -258,6 +260,7 @@ function eventLocations(event: TempvsEvent): RelatedLocation[] {
       label: event.name,
       placeId: event.historicalSitePlaceId,
       placeName: event.historicalSitePlaceName,
+      alias: event.alias,
       thumbnailUrl: event.image?.thumbnailUrl || event.image?.url,
     },
   ];
@@ -451,7 +454,7 @@ async function projectionMapContent(
       path: projectionPath(
         value.entityType,
         value.entityId,
-        profileAliases.get(value.entityId),
+        value.entityType === "PROFILE" ? profileAliases.get(value.entityId) : undefined,
       ),
     })),
     // New projections persist these edges. Derive the same bounded edges from
@@ -474,6 +477,7 @@ type RelatedLocation = {
   label: string;
   placeId?: string | null;
   placeName?: string | null;
+  alias?: string | null;
   thumbnailUrl?: string | null;
 };
 
@@ -494,7 +498,12 @@ async function addExpectedLocations(
     markers: content.markers.map((pin) => {
       const location = expected.find((entry) => entry.entityType === pin.entityType &&
         entry.entityId === pin.entityId && entry.locationRole === pin.locationRole);
-      return location?.thumbnailUrl ? { ...pin, thumbnailUrl: location.thumbnailUrl } : pin;
+      if (!location) return pin;
+      return {
+        ...pin,
+        thumbnailUrl: location.thumbnailUrl || pin.thumbnailUrl,
+        path: location.alias ? projectionPath(pin.entityType, pin.entityId, location.alias) : pin.path,
+      };
     }),
   };
   const missing = expected.filter(
@@ -543,7 +552,7 @@ async function addExpectedLocations(
           location.thumbnailUrl ||
           thumbnails.get(`${location.entityType.toLowerCase()}:${location.entityId}`) ||
           null,
-        path: projectionPath(location.entityType, location.entityId),
+        path: projectionPath(location.entityType, location.entityId, location.alias),
       }),
     ];
   });
@@ -613,13 +622,13 @@ function deduplicateProjectionMarkers(
 function projectionPath(
   entityType: OwnedMapMarker["entityType"],
   id: string,
-  profileAlias?: string,
+  alias?: string | null,
 ): string {
-  if (entityType === "PROFILE")
-    return `/profile/${encodeURIComponent(profileAlias || id)}`;
-  if (entityType === "CLUB") return `/clubs/${encodeURIComponent(id)}`;
-  if (entityType === "EVENT") return `/events/${encodeURIComponent(id)}`;
-  return `/library/source/${encodeURIComponent(id)}`;
+  const reference = encodeURIComponent(alias?.trim() || id);
+  if (entityType === "PROFILE") return `/profile/${reference}`;
+  if (entityType === "CLUB") return `/clubs/${reference}`;
+  if (entityType === "EVENT") return `/events/${reference}`;
+  return `/library/source/${reference}`;
 }
 
 /**
@@ -742,7 +751,7 @@ export async function loadOwnedMapContent(
       path: projectionPath(
         pin.entityType,
         pin.entityId,
-        aliases.get(pin.entityId),
+        pin.entityType === "PROFILE" ? aliases.get(pin.entityId) : undefined,
       ),
     })),
   };
@@ -770,6 +779,7 @@ function profileLocations(profile: Profile): RelatedLocation[] {
       label: profileLabel(profile),
       placeId: profile.locationPlaceId,
       placeName: profile.location,
+      alias: profile.alias,
       thumbnailUrl: profile.avatarUrl,
     },
   ];
@@ -860,7 +870,7 @@ function mergeProjectionContent(
         path: projectionPath(
           value.entityType,
           value.entityId,
-          aliases.get(value.entityId),
+          value.entityType === "PROFILE" ? aliases.get(value.entityId) : undefined,
         ),
       }),
     ),

@@ -89,6 +89,7 @@ test("public personal-map objects and profile checkboxes load before thumbnails"
   };
   const place = {
     id: "rome",
+    alias: "roma-place",
     canonicalName: "Rome",
     latitude: 41.9,
     longitude: 12.5,
@@ -106,6 +107,12 @@ test("public personal-map objects and profile checkboxes load before thumbnails"
       entityId: "club",
       locationRole: "CLUB_ASSOCIATION",
       label: "Legion",
+    },
+    {
+      entityType: "EVENT",
+      entityId: "festival",
+      locationRole: "VENUE",
+      label: "Roman festival",
     },
     {
       entityType: "SOURCE",
@@ -166,6 +173,8 @@ test("public personal-map objects and profile checkboxes load before thumbnails"
           canManageAdmins: false,
         },
       });
+    if (path === "/api/events/festival")
+      return route.fulfill({ json: { id: "festival", alias: "rome-festival" } });
     if (path === "/api/images/lookup") {
       await imagesGate;
       return route.fulfill({
@@ -192,25 +201,42 @@ test("public personal-map objects and profile checkboxes load before thumbnails"
     await expect(
       page.getByRole("checkbox", { name: "Reenactment profile: Lucius" }),
     ).toBeChecked();
-    await expect(page.locator(".map-owned-marker")).toHaveCount(4);
+    await expect(page.locator(".map-owned-marker")).toHaveCount(5);
     await expect(page.locator(".map-owned-marker img")).toHaveCount(0);
     await expect(page).toHaveURL(/scope=USER&scopeId=owner/);
     expect(projectionRequests).toBe(1);
     releaseImages();
-    await expect(page.locator(".map-owned-marker img")).toHaveCount(4);
-    await expect(page.locator(".map-owned-marker")).toHaveCount(4);
-    await page.getByRole("button", { name: "Open Lucius" }).hover();
-    await expect(page.getByRole("link", { name: "Lucius" })).toHaveAttribute(
+    await expect(page.locator(".map-owned-marker img")).toHaveCount(5);
+    await expect(page.locator(".map-owned-marker")).toHaveCount(5);
+    const reenactmentPin = page.getByRole("link", { name: "Open Lucius" });
+    await reenactmentPin.hover();
+    await expect(reenactmentPin).toHaveAttribute("href", "/profile/lucius-archer");
+    await expect(page.getByRole("link", { name: "Lucius", exact: true })).toHaveAttribute(
       "href",
       "/profile/lucius-archer",
     );
-    await page.getByRole("button", { name: "Open Legion" }).focus();
-    await expect(page.getByRole("link", { name: "Legion" })).toHaveAttribute(
+    const clubPin = page.getByRole("link", { name: "Open Legion" });
+    await clubPin.focus();
+    await expect(clubPin).toHaveAttribute("href", "/clubs/roman-legion");
+    const clubCard = page.getByRole("link", { name: "Legion", exact: true });
+    await expect(clubCard).toHaveAttribute(
       "href",
       "/clubs/roman-legion",
     );
-    await page.getByRole("button", { name: "Open Marcus" }).focus();
-    await expect(page.getByRole("link", { name: "Marcus" })).toHaveAttribute(
+    await clubCard.getByText("Rome").hover();
+    await expect(page.getByRole("link", { name: "Open place: Rome" })).toHaveAttribute(
+      "href",
+      "/map/place/roma-place",
+    );
+    const eventPin = page.getByRole("link", { name: "Open Roman festival" });
+    await eventPin.focus();
+    await expect(eventPin).toHaveAttribute("href", "/events/rome-festival");
+    await expect(page.getByRole("link", { name: "Roman festival", exact: true })).toHaveAttribute(
+      "href",
+      "/events/rome-festival",
+    );
+    await page.getByRole("link", { name: "Open Marcus" }).focus();
+    await expect(page.getByRole("link", { name: "Marcus", exact: true })).toHaveAttribute(
       "href",
       `/profile/${personal.id}`,
     );
@@ -220,7 +246,7 @@ test("public personal-map objects and profile checkboxes load before thumbnails"
     await page
       .getByRole("checkbox", { name: "Reenactment profile: Lucius" })
       .uncheck();
-    await expect(page.locator(".map-owned-marker")).toHaveCount(3);
+    await expect(page.locator(".map-owned-marker")).toHaveCount(4);
     expect(projectionRequests).toBe(1);
   } finally {
     releaseImages();
