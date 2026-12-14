@@ -12,7 +12,7 @@ test("the production artifact preserves hosting paths and defers the map rendere
     .map((match) => match[1]);
   assert.ok(scripts.length > 0);
   for (const script of scripts) {
-    const map = JSON.parse(readFileSync(path.join("build", `${script}.map`), "utf8"));
+    const map = JSON.parse(readFileSync(path.join("build/sourcemaps", `${path.basename(script)}.map`), "utf8"));
     assert.ok(!map.sources.some((source) => /maplibre-gl|\/MapCanvas\.tsx$/.test(source)),
       `${script} must not eagerly include the renderer`);
   }
@@ -22,10 +22,23 @@ test("the production artifact preserves hosting paths and defers the map rendere
   assert.ok(!html.includes("%PUBLIC_URL%"));
   const workers = readdirSync("build/static").filter((name) => /^maplibre-gl-worker-[\w-]+\.js$/.test(name));
   assert.equal(workers.length, 1, "The map needs one matching content-hashed worker asset");
+  assert.ok(readdirSync("build/sourcemaps").includes(`${workers[0]}.map`));
   assert.ok(!html.includes(workers[0]), "The worker must remain behind the lazy map import");
   const rendererFiles = readdirSync("build/static").filter((name) => /^MapCanvas-.*\.js$/.test(name));
   assert.ok(rendererFiles.some((name) => readFileSync(path.join("build/static", name), "utf8").includes(workers[0])),
     "The renderer must reference the emitted worker, not an unversioned/CDN URL");
+});
+
+test("release source maps stay outside immutable static assets", () => {
+  const staticFiles = readdirSync("build/static");
+  assert.ok(staticFiles.every((name) => !name.endsWith(".map")));
+  for (const name of staticFiles.filter((file) => file.endsWith(".js"))) {
+    assert.ok(name.endsWith("-bundle.js"), `${name} could reuse a legacy bundle URL`);
+    assert.doesNotMatch(
+      readFileSync(path.join("build/static", name), "utf8").trimEnd(),
+      /\/\/# sourceMappingURL=[^\r\n]+$/,
+    );
+  }
 });
 
 test("the dev proxy preserves cookies, login parameters, Origin rewriting and POST logout", async () => {
