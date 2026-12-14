@@ -248,6 +248,7 @@ test("public personal-map objects and profile checkboxes load before thumbnails"
       "href",
       "/map/place/roma-place",
     );
+    await page.mouse.move(0, 0);
     const eventPin = page.getByRole("link", { name: "Open Roman festival" });
     await eventPin.focus();
     await expect(eventPin).toHaveAttribute("href", "/events/rome-festival");
@@ -256,7 +257,9 @@ test("public personal-map objects and profile checkboxes load before thumbnails"
       "/events/rome-festival",
     );
     await page.getByRole("link", { name: "Open Marcus" }).focus();
-    await expect(page.getByRole("link", { name: "Marcus", exact: true })).toHaveAttribute(
+    const personalCard = page.getByRole("link", { name: "Marcus", exact: true });
+    await expect(personalCard).toBeFocused();
+    await expect(personalCard).toHaveAttribute(
       "href",
       `/profile/${personal.id}`,
     );

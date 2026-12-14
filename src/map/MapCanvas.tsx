@@ -1293,40 +1293,44 @@ function addMarkerLinksPopup(
   marker: LinkableMarker,
   markerOffset: [number, number],
 ): () => void {
-  let popup: maplibregl.Popup | null = null;
+  let active: {
+    popup: maplibregl.Popup;
+    resourceLink: HTMLAnchorElement;
+  } | null = null;
   const close = () => {
-    popup?.remove();
-    popup = null;
+    active?.popup.remove();
+    active = null;
   };
   const open = () => {
-    if (popup) return;
+    if (active) return active.resourceLink;
     const nextPopup = new maplibregl.Popup({
       closeButton: false,
       closeOnClick: false,
+      focusAfterOpen: false,
       anchor: "bottom",
-      // DOM markers may be deliberately spread around the same map point.
-      // Match that visual displacement and clear the thumbnail's right edge,
-      // so the hover card belongs to the image rather than its source point.
-      // Sit directly above the thumbnail instead of leaving a gap that makes
-      // the popup disappear before the pointer reaches its links.
+      // Keep the card directly above the marker's displaced position.
       offset: [markerOffset[0], markerOffset[1] - 18],
       maxWidth: "18rem",
     }).setLngLat([marker.longitude, marker.latitude]);
-    setMarkerLinks(nextPopup, marker, trigger);
-    popup = nextPopup;
+    const resourceLink = setMarkerLinks(nextPopup, marker, trigger);
+    active = { popup: nextPopup, resourceLink };
     nextPopup.once("close", () => {
-      if (popup === nextPopup) popup = null;
+      if (active?.popup === nextPopup) active = null;
     });
     showMapPopup(map, nextPopup);
+    return resourceLink;
   };
+  // Focus the card for keyboard navigation without scrolling the map under
+  // a stationary pointer. Hover leaves the page's current focus in place.
+  const openFromFocus = () => open().focus({ preventScroll: true });
   trigger.addEventListener("mouseenter", open);
-  trigger.addEventListener("focus", open);
+  trigger.addEventListener("focus", openFromFocus);
   // A marker popup is a small interactive card, not a transient native
   // tooltip. Keep it present after hover so its resource and place links are
   // always reachable; clicking the map dismisses it.
   return () => {
     trigger.removeEventListener("mouseenter", open);
-    trigger.removeEventListener("focus", open);
+    trigger.removeEventListener("focus", openFromFocus);
     close();
   };
 }
@@ -1335,12 +1339,13 @@ function setMarkerLinks(
   popup: maplibregl.Popup,
   marker: LinkedMarker,
   trigger?: HTMLElement,
-): void {
+): HTMLAnchorElement {
   const container = document.createElement("div");
   container.className = "map-marker-popover";
   container.addEventListener("click", (event) => event.stopPropagation());
   const entityLink = document.createElement("a");
   entityLink.className = "map-marker-resource-link";
+  entityLink.href = marker.path || entityPath(marker.entityType, marker.entityId);
   entityLink.setAttribute("aria-label", marker.label);
   const name = document.createElement("span");
   name.textContent = marker.label;
@@ -1363,6 +1368,7 @@ function setMarkerLinks(
   placeLink.setAttribute("aria-label", placeLink.title);
   container.append(entityLink, placeLink);
   popup.setDOMContent(container);
+  return entityLink;
 }
 
 async function resolveMarkerPath(
