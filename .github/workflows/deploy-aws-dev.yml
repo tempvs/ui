@@ -1,5 +1,8 @@
 name: Build and deploy UI
-run-name: ${{ github.event_name == 'workflow_dispatch' && format('Deploy to {0}', inputs.target_environment) || 'Deploy to dev' }}
+run-name: >-
+  ${{ github.event_name == 'workflow_dispatch'
+  && format('Deploy to {0} from {1}', inputs.target_environment, github.ref_name)
+  || format('Deploy to dev | {0}', github.event.head_commit.message || github.sha) }}
 
 on:
   push:
