@@ -1,9 +1,9 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitForElementToBeRemoved } from "@testing-library/react";
 import { createIntl, IntlProvider } from "react-intl";
 import { MemoryRouter } from "react-router-dom";
 import messages from "../translations/en.json";
-import { getPeriodLabel, getPeriodOptionLabel } from "../util/periods";
+import { PeriodBadge, getPeriodLabel, getPeriodOptionLabel, getPeriodRangeLabel } from "../util/periods";
 import LibraryPeriodBreadcrumb from "../library/components/LibraryPeriodBreadcrumb";
 import EditablePeriodSelectorField from "./EditablePeriodSelectorField";
 import EditableSelectFieldRow from "./EditableSelectFieldRow";
@@ -51,7 +51,7 @@ test("creation dropdowns include date guidance but their summary shows the perio
   expect(screen.getByRole("checkbox", { name: "Interwar (1918–1939)" })).toBeChecked();
 });
 
-test("an owner's inline select shows ranges only while editing", () => {
+test("an owner's inline select shows the range on focus and can be opened with the keyboard", async () => {
   const intl = createIntl({ locale: "en", messages });
   const onChange = jest.fn();
   const onBlur = jest.fn();
@@ -60,6 +60,7 @@ test("an owner's inline select shows ranges only while editing", () => {
       label="Period"
       editable
       value="INTERWAR"
+      valueTooltip={getPeriodRangeLabel(intl, "INTERWAR")}
       options={["WWI", "INTERWAR"].map(period => ({
         value: period,
         label: getPeriodOptionLabel(intl, period),
@@ -71,8 +72,12 @@ test("an owner's inline select shows ranges only while editing", () => {
   );
   const select = screen.getByRole("combobox") as HTMLSelectElement;
   expect(select.selectedOptions[0]).toHaveTextContent(/^Interwar$/);
-  fireEvent.click(select.closest(".inline-editable-control")!);
+  const selectedPeriod = select.closest<HTMLElement>(".inline-editable-control")!;
+  act(() => selectedPeriod.focus());
+  expect(await screen.findByRole("tooltip")).toHaveTextContent("1918–1939");
+  fireEvent.keyDown(selectedPeriod, { key: "Enter" });
   expect(select).toBeEnabled();
+  expect(select).toHaveFocus();
   expect(screen.getByRole("option", { name: "Interwar (1918–1939)" })).toBeInTheDocument();
   fireEvent.change(select, { target: { value: "WWI" } });
   expect(onChange).toHaveBeenCalledTimes(1);
@@ -80,7 +85,38 @@ test("an owner's inline select shows ranges only while editing", () => {
   fireEvent.blur(select);
   expect(onBlur).toHaveBeenCalledTimes(1);
   expect(select).toBeDisabled();
+  if (screen.queryByRole("tooltip")) await waitForElementToBeRemoved(() => screen.queryByRole("tooltip"));
   expect(screen.queryByText(/1914|1918|1939/)).not.toBeInTheDocument();
+});
+
+test("a read-only period value shows a tooltip on hover", async () => {
+  const intl = createIntl({ locale: "en", messages });
+  render(
+    <EditableSelectFieldRow
+      label="Period"
+      editable={false}
+      value="INTERWAR"
+      readOnlyValue={getPeriodLabel(intl, "INTERWAR")}
+      valueTooltip={getPeriodRangeLabel(intl, "INTERWAR")}
+      options={[]}
+    />,
+  );
+  const value = screen.getByText("Interwar");
+  expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  fireEvent.mouseOver(value);
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(/^1918–1939$/);
+  fireEvent.mouseOut(value);
+  await waitForElementToBeRemoved(() => screen.queryByRole("tooltip"));
+});
+
+test("period badges use the same range guidance", async () => {
+  render(
+    <IntlProvider locale="en" messages={messages}>
+      <PeriodBadge period="OTHER" />
+    </IntlProvider>,
+  );
+  fireEvent.mouseOver(screen.getByText("Other"));
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(/^no fixed range$/);
 });
 
 test("a creation form immediately displays the plain selected name and submits its period value", () => {
@@ -125,4 +161,20 @@ test("event period choices include ranges while saved values use plain names", (
   fireEvent.blur(screen.getByRole("option", { name: /Interwar \(1918–1939\)/ }), { relatedTarget: document.body });
   expect(screen.getByText("Interwar")).toBeInTheDocument();
   expect(screen.queryByText(/1918|1939/)).not.toBeInTheDocument();
+});
+
+test.each([false, true])("event period values show their own ranges when editable is %s", async (editable) => {
+  render(
+    <IntlProvider locale="en" messages={messages}>
+      <EditablePeriodSelectorField label="Periods" editable={editable} value={["WWI", "INTERWAR"]} onChange={jest.fn()} onBlur={jest.fn()} />
+    </IntlProvider>,
+  );
+  const worldWar = screen.getByText("World War I");
+  const interwar = screen.getByText("Interwar");
+  fireEvent.mouseOver(worldWar);
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(/^1914–1918$/);
+  fireEvent.mouseOut(worldWar);
+  await waitForElementToBeRemoved(() => screen.queryByRole("tooltip"));
+  act(() => interwar.focus());
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(/^1918–1939$/);
 });

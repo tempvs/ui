@@ -42,6 +42,7 @@ type EditableSelectFieldRowProps = {
   editable: boolean;
   value?: string | number | string[];
   readOnlyValue?: React.ReactNode;
+  valueTooltip?: string;
   onChange?: React.ChangeEventHandler<HTMLSelectElement>;
   onBlur?: React.FocusEventHandler<HTMLSelectElement>;
   status?: SaveStatus;
@@ -58,6 +59,7 @@ export default function EditableSelectFieldRow({
   editable,
   value,
   readOnlyValue,
+  valueTooltip,
   onChange,
   onBlur,
   status = null,
@@ -82,6 +84,7 @@ export default function EditableSelectFieldRow({
       )}
       status={status}
       readOnlyValue={readOnlyValue}
+      valueTooltip={valueTooltip}
       fieldMaxWidth={fieldMaxWidth}
       labelWidth={labelWidth}
       className={className}

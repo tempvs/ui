@@ -7,7 +7,7 @@ import '../../src/event/events.css';
 import OptionLabelSelect from '../../src/component/OptionLabelSelect';
 import EditableSelectFieldRow from '../../src/component/EditableSelectFieldRow';
 import EditablePeriodSelectorField from '../../src/component/EditablePeriodSelectorField';
-import { getPeriodLabel, getPeriodOptionLabel, PERIODS, type Period } from '../../src/util/periods';
+import { getPeriodLabel, getPeriodOptionLabel, getPeriodRangeLabel, PERIODS, type Period } from '../../src/util/periods';
 import messages from '../../src/translations/en.json';
 
 const intl = createIntl({ locale: 'en', messages });
@@ -23,7 +23,7 @@ function Fixture() {
     </form>
     <div className="mt-4 d-flex align-items-center gap-2" data-testid="metadata-row">
     <div data-testid="inline-period">
-      <EditableSelectFieldRow label="Period" editable value={value} options={options} onChange={event => setValue(event.target.value)} />
+      <EditableSelectFieldRow label="Period" editable value={value} valueTooltip={getPeriodRangeLabel(intl, value)} options={options} onChange={event => setValue(event.target.value)} />
     </div>
     <span data-testid="adjacent-years" style={{ whiteSpace: 'nowrap' }}>Years</span>
     </div>

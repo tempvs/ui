@@ -13,7 +13,7 @@ import PlacePickerField, {
 } from "../component/PlacePickerField";
 import type { MapPlace } from "../map/mapApi";
 import { loadClubRelatedMapContent } from "../map/ownedMapContent";
-import { PERIODS, getPeriodLabel, getPeriodOptionLabel } from "../util/periods";
+import { PERIODS, getPeriodLabel, getPeriodOptionLabel, getPeriodRangeLabel } from "../util/periods";
 import { formatAlias } from "../util/formatAlias";
 import { Club, ClubDraft } from "./clubApi";
 
@@ -122,6 +122,7 @@ export default function ClubFieldsPanel({
             editable={editable}
             value={club.period}
             readOnlyValue={getPeriodLabel(intl, club.period)}
+            valueTooltip={getPeriodRangeLabel(intl, club.period)}
             options={PERIODS.map((period) => ({
               value: period,
               label: getPeriodOptionLabel(intl, period),

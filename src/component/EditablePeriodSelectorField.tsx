@@ -5,7 +5,7 @@ import { useIntl } from "react-intl";
 import InlineSaveStatus from "./InlineSaveStatus";
 import { SaveStatus } from "./EditableFieldRow";
 import useInlineEditing from "./useInlineEditing";
-import { PERIODS, getPeriodLabel, getPeriodOptionLabel, type Period } from "../util/periods";
+import { PERIODS, PeriodLabel, getPeriodOptionLabel, type Period } from "../util/periods";
 
 type Props = {
   label: React.ReactNode;
@@ -41,10 +41,13 @@ export default function EditablePeriodSelectorField({
     onChange(PERIODS.filter((candidate) => next.has(candidate)));
   };
   const finishEditing: React.FocusEventHandler<HTMLDivElement> = (event) => {
-    if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+    if (!editing || event.currentTarget.contains(event.relatedTarget as Node | null)) return;
     onBlur();
     endEditing();
   };
+  const summary = value.length
+    ? value.map((period) => <PeriodLabel key={period} period={period} showRange={!editing} />)
+    : <span className="description-placeholder">No periods</span>;
 
   return (
     <div className={`d-flex align-items-center gap-3 ${className}`.trim()}>
@@ -78,9 +81,7 @@ export default function EditablePeriodSelectorField({
             }}
           >
             <div className="event-period-selector-summary">
-              {value.length
-                ? value.map((period) => <span key={period}>{getPeriodLabel(intl, period)}</span>)
-                : <span className="description-placeholder">No periods</span>}
+              {summary}
             </div>
             {editing && (
               <div id={menuId} role="listbox" aria-multiselectable="true" aria-label="Periods" className="event-period-selector-options">
@@ -107,9 +108,7 @@ export default function EditablePeriodSelectorField({
           </div>
         ) : (
           <div className="small text-start px-1 py-1 event-period-selector-summary">
-            {value.length
-              ? value.map((period) => <span key={period}>{getPeriodLabel(intl, period)}</span>)
-              : <span className="description-placeholder">No periods</span>}
+            {summary}
           </div>
         )}
       </div>

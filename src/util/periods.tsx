@@ -1,6 +1,7 @@
 import React from 'react';
 import { Badge } from 'react-bootstrap';
 import { IntlShape, useIntl } from 'react-intl';
+import ValueTooltip from '../component/ValueTooltip';
 
 export const PERIODS = [
   'ANCIENT',
@@ -50,7 +51,7 @@ export function getPeriodRangeLabel(intl: IntlShape, period: PeriodValue): strin
   });
 }
 
-/** Date guidance belongs to open choices; navigation and selected values use the name. */
+/** Open choices include the range alongside the period name. */
 export function getPeriodOptionLabel(intl: IntlShape, period: PeriodValue): string {
   const label = getPeriodLabel(intl, period);
   const range = getPeriodRangeLabel(intl, period);
@@ -65,9 +66,23 @@ export function PeriodBadge({ period }: PeriodBadgeProps) {
     return null;
   }
 
+  const range = getPeriodRangeLabel(intl, period);
   return (
-    <Badge bg="light" text="dark" className="border">
-      {label}
-    </Badge>
+    <ValueTooltip text={range}>
+      <Badge bg="light" text="dark" className="border" tabIndex={range ? 0 : undefined}>
+        {label}
+      </Badge>
+    </ValueTooltip>
+  );
+}
+
+export function PeriodLabel({ period, className, showRange = true }: PeriodBadgeProps & { className?: string; showRange?: boolean }) {
+  const intl = useIntl();
+  const range = showRange ? getPeriodRangeLabel(intl, period) : '';
+
+  return (
+    <ValueTooltip text={range}>
+      <span className={className} tabIndex={range ? 0 : undefined}>{getPeriodLabel(intl, period)}</span>
+    </ValueTooltip>
   );
 }

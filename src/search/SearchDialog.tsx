@@ -29,6 +29,7 @@ import {
   getPeriodLabel,
   getTypeLabel,
   PERIODS,
+  PeriodBadge,
   TYPES,
 } from "../library/libraryShared";
 import { searchProfilesPage } from "../profile/profileApi";
@@ -1108,15 +1109,7 @@ export default function SearchDialog({
                                       </Badge>
                                     </div>
                                     <div className="d-flex flex-wrap gap-2 mb-3">
-                                      {profile.period && (
-                                        <Badge
-                                          bg="light"
-                                          text="dark"
-                                          className="border"
-                                        >
-                                          {getPeriodLabel(intl, profile.period)}
-                                        </Badge>
-                                      )}
+                                      <PeriodBadge period={profile.period} />
                                       {alias && alias !== profileName && (
                                         <Badge
                                           bg="light"

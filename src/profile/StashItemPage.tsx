@@ -29,7 +29,7 @@ import { SaveStatus } from "../component/EditableFieldRow";
 import { getClassificationLabel, getTypeLabel } from "../library/libraryShared";
 import type { MapPlace } from "../map/mapApi";
 import { clearAllTimers, clearTimer } from "../util/timers";
-import { getPeriodLabel as getSharedPeriodLabel } from "../util/periods";
+import { PeriodLabel, getPeriodLabel as getSharedPeriodLabel } from "../util/periods";
 import { prepareImageFile } from "../util/fileUtils";
 import RefreshingImage from "../image/RefreshingImage";
 import { buildClubProfileLabel, buildProfileLabel } from "./profileLabels";
@@ -938,9 +938,7 @@ function StashItemPage() {
               <span className="stash-meta-chip stash-meta-chip-soft">
                 {getClassificationLabel(intl, item.classification)}
               </span>
-              <span className="stash-meta-chip stash-meta-chip-soft">
-                {getPeriodLabel(item.period)}
-              </span>
+              <PeriodLabel period={item.period} className="stash-meta-chip stash-meta-chip-soft" />
               <span className="stash-meta-chip stash-meta-chip-soft">
                 {sources.length} {t("profile.stash.sourcesCount", "source(s)")}
               </span>

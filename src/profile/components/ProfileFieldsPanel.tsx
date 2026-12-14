@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Overlay, Popover } from "react-bootstrap";
+import { useIntl } from "react-intl";
 
 import AliasHelp from "../../component/AliasHelp";
 import AliasInput from "../../component/AliasInput";
@@ -13,6 +14,7 @@ import { SaveStatus } from "../../component/EditableFieldRow";
 import { MessageFormatter, Profile, ProfileField } from "../profileTypes";
 import { loadProfileRelatedMapContent } from "../../map/ownedMapContent";
 import { formatAlias } from "../../util/formatAlias";
+import { getPeriodRangeLabel } from "../../util/periods";
 import ClubLocationInheritanceButton from "./ClubLocationInheritanceButton";
 import type { Club } from "../../club/clubApi";
 
@@ -69,6 +71,7 @@ export default function ProfileFieldsPanel({
   onInheritClubLocation,
   onInheritClubYears,
 }: ProfileFieldsPanelProps) {
+  const intl = useIntl();
   const isClubProfile = type === "CLUB";
   const aliasAnchorRef = useRef<HTMLDivElement>(null);
   const [showAliasRules, setShowAliasRules] = useState(false);
@@ -240,6 +243,7 @@ export default function ProfileFieldsPanel({
               editable={editable}
               value={state.period || ""}
               readOnlyValue={getPeriodLabel(state.period) || "-"}
+              valueTooltip={getPeriodRangeLabel(intl, state.period)}
               onChange={(event) =>
                 onInputChange({
                   target: { name: "period", value: event.target.value },

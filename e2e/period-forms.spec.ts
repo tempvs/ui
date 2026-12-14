@@ -6,7 +6,7 @@ test.beforeAll(async () => {
   bundle = await buildFixture("period-forms");
 });
 
-test('public period forms immediately display a plain name after native selection', async ({ page }, testInfo) => {
+test('period forms preserve native selection and show saved ranges on hover', async ({ page }, testInfo) => {
   await page.route('**/period-form-fixture', route => route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div><script src="/period-form-fixture.js"></script>' }));
   await page.route('**/period-form-fixture.js', route => route.fulfill({ contentType: 'text/javascript; charset=utf-8', body: bundle }));
   await page.goto('/period-form-fixture');
@@ -24,12 +24,19 @@ test('public period forms immediately display a plain name after native selectio
   expect(await create.evaluate(form => new FormData(form as HTMLFormElement).get('period'))).toBe('INTERWAR');
 
   const inline = page.getByTestId('inline-period');
+  const inlineControl = inline.locator('.inline-editable-control');
+  const inlineSelect = inline.getByRole('combobox');
   const beforeWidth = (await inline.boundingBox())!.width;
   const beforeYears = (await page.getByTestId('adjacent-years').boundingBox())!.x;
-  await inline.locator('.inline-editable-control').click();
+  const tooltip = page.getByRole('tooltip');
+  await inlineControl.hover();
+  await expect(tooltip).toHaveText('1918–1939');
+  await inlineControl.focus();
+  await inlineControl.press('Enter');
+  await expect(inlineSelect).toBeFocused();
+  await expect(tooltip).toHaveCount(0);
   expect(Math.abs((await inline.boundingBox())!.width - beforeWidth)).toBeLessThan(1);
   expect(Math.abs((await page.getByTestId('adjacent-years').boundingBox())!.x - beforeYears)).toBeLessThan(1);
-  const inlineSelect = inline.getByRole('combobox');
   const selectedImage = await inline.locator('.option-label-select-value').screenshot({ scale: 'css', path: testInfo.outputPath('period-edit-value.png') });
   const visibleTextPixels = await page.evaluate(async data => {
     const image = new Image();
@@ -54,7 +61,11 @@ test('public period forms immediately display a plain name after native selectio
   await expect(inlineSelect.locator('option:checked')).toHaveText('World War I (1914–1918)');
   await page.getByRole('button', { name: 'Outside' }).click();
   await expect(inline.locator('.option-label-select-value')).toHaveText('World War I');
+  await inlineControl.hover();
+  await expect(tooltip).toHaveText('1914–1918');
   const event = page.getByTestId('event-period');
+  await event.getByText('Interwar', { exact: true }).hover();
+  await expect(tooltip).toHaveText('1918–1939');
   const beforeEvent = (await event.boundingBox())!;
   const beforeOutside = (await page.getByRole('button', { name: 'Outside' }).boundingBox())!.y;
   await event.getByRole('combobox').click();

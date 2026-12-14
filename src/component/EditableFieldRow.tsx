@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import { FaPen } from 'react-icons/fa';
 
 import InlineSaveStatus from './InlineSaveStatus';
 import useInlineEditing from './useInlineEditing';
+import ValueTooltip from './ValueTooltip';
 
 export type SaveStatus = 'pending' | 'saving' | 'saved' | 'error' | string | null | undefined;
 
@@ -16,6 +17,7 @@ type EditableFieldRowProps = {
    */
   renderControl?: (args: { editing: boolean; onBlur: (onOutsideBlur?: () => void) => void }) => React.ReactNode;
   readOnlyValue?: React.ReactNode;
+  valueTooltip?: string;
   readOnlyInputValue?: string | number | string[];
   placeholderDisplay?: boolean;
   status?: SaveStatus;
@@ -36,6 +38,7 @@ export default function EditableFieldRow({
   control,
   renderControl,
   readOnlyValue,
+  valueTooltip,
   readOnlyInputValue,
   placeholderDisplay = false,
   status = null,
@@ -48,6 +51,13 @@ export default function EditableFieldRow({
   className = 'mb-2',
 }: EditableFieldRowProps) {
   const { editing, beginEditing, endEditing, editRootRef } = useInlineEditing(editable);
+  const focusInputOnEdit = useRef(false);
+
+  useLayoutEffect(() => {
+    if (!editing || !focusInputOnEdit.current) return;
+    focusInputOnEdit.current = false;
+    editRootRef.current?.querySelector<HTMLElement>('.inline-editable-active-input')?.focus();
+  }, [editing, editRootRef]);
 
   const finishCompositeEditing = (onOutsideBlur?: () => void) => {
     window.setTimeout(() => {
@@ -84,6 +94,51 @@ export default function EditableFieldRow({
     })
     : control;
 
+  const field = editable ? (
+    <div
+      ref={editRootRef}
+      className={`inline-editable-control ${editing ? 'inline-editable-active' : 'inline-editable-readonly'}`}
+      tabIndex={!editing && valueTooltip ? 0 : undefined}
+      onClick={() => {
+        if (!editing) beginEditing();
+      }}
+      onKeyDown={event => {
+        if (!editing && valueTooltip && event.target === event.currentTarget && ['Enter', ' ', 'ArrowDown'].includes(event.key)) {
+          event.preventDefault();
+          focusInputOnEdit.current = true;
+          beginEditing();
+        }
+      }}
+    >
+      {editableControl}
+      {!editing && (
+        <span className="inline-editable-glyph" aria-hidden="true">
+          <PenIcon />
+        </span>
+      )}
+      {(status || action) && (
+        actionPlacement === 'stacked' ? (
+          <div className="d-flex align-items-center gap-2 mt-2">
+            {status && <InlineSaveStatus status={status} savingTitle={savingTitle} errorTitle={errorTitle} />}
+            {!status && action}
+          </div>
+        ) : (
+          <span className="inline-editable-status">
+            {status && <InlineSaveStatus status={status} savingTitle={savingTitle} errorTitle={errorTitle} />}
+            {!status && action}
+          </span>
+        )
+      )}
+    </div>
+  ) : (
+    <div
+      className={`small text-start px-1 py-1 ${placeholderDisplay ? 'description-placeholder' : ''}`.trim()}
+      tabIndex={valueTooltip ? 0 : undefined}
+    >
+      {readOnlyValue}
+    </div>
+  );
+
   return (
     <div className={`d-flex align-items-center gap-3 ${className}`.trim()}>
       {label !== undefined && label !== null && (
@@ -92,38 +147,8 @@ export default function EditableFieldRow({
         </div>
       )}
       <div className="small" style={{ width: '100%', maxWidth: fieldMaxWidth }}>
-        {editable ? (
-          <div
-            ref={editRootRef}
-            className={`inline-editable-control ${editing ? 'inline-editable-active' : 'inline-editable-readonly'}`}
-            onClick={() => {
-              if (!editing) beginEditing();
-            }}
-          >
-            {editableControl}
-            {!editing && (
-              <span className="inline-editable-glyph" aria-hidden="true">
-                <PenIcon />
-              </span>
-            )}
-            {(status || action) && (
-              actionPlacement === 'stacked' ? (
-                <div className="d-flex align-items-center gap-2 mt-2">
-                  {status && <InlineSaveStatus status={status} savingTitle={savingTitle} errorTitle={errorTitle} />}
-                  {!status && action}
-                </div>
-              ) : (
-                <span className="inline-editable-status">
-                  {status && <InlineSaveStatus status={status} savingTitle={savingTitle} errorTitle={errorTitle} />}
-                  {!status && action}
-                </span>
-              )
-            )}
-          </div>
-        ) : (
-          <div className={`small text-start px-1 py-1 ${placeholderDisplay ? 'description-placeholder' : ''}`.trim()}>
-            {readOnlyValue}
-          </div>
+        {valueTooltip === undefined ? field : (
+          <ValueTooltip text={editing ? '' : valueTooltip}>{field}</ValueTooltip>
         )}
       </div>
     </div>
