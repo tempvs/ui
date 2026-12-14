@@ -207,7 +207,27 @@ test("public personal-map objects and profile checkboxes load before thumbnails"
     expect(projectionRequests).toBe(1);
     releaseImages();
     await expect(page.locator(".map-owned-marker img")).toHaveCount(5);
-    await expect(page.locator(".map-owned-marker")).toHaveCount(5);
+    const pins = page.locator(".map-owned-marker");
+    await expect(pins).toHaveCount(5);
+    await page.locator(".map-canvas-shell").evaluate((map) => {
+      map.scrollIntoView({ block: "center" });
+    });
+    await expect
+      .poll(() =>
+        pins.evaluateAll((markers) =>
+          markers
+            .filter((marker) => {
+              const { left, top, width, height } = marker.getBoundingClientRect();
+              const target = document.elementFromPoint(
+                left + width / 2,
+                top + height / 2,
+              );
+              return !marker.contains(target);
+            })
+            .map((marker) => marker.getAttribute("aria-label")),
+        ),
+      )
+      .toEqual([]);
     const reenactmentPin = page.getByRole("link", { name: "Open Lucius" });
     await reenactmentPin.hover();
     await expect(reenactmentPin).toHaveAttribute("href", "/profile/lucius-archer");

@@ -899,8 +899,7 @@ function addMarkerFallback(
   element.append(fallback);
 }
 
-/** Keep several owned records at the same place individually reachable while
- * leaving their actual coordinates untouched. */
+/** Spread markers at the same place so each can be reached by pointer. */
 function markerOffsets(
   markers: Array<Pick<MapThumbnailMarker, "key" | "placeId">>,
 ): Map<string, [number, number]> {
@@ -919,13 +918,23 @@ function markerOffsets(
       offsets.set(group[0].key, [0, 0]);
       return;
     }
-    group.forEach((marker, index) => {
-      const angle = (Math.PI * 2 * index) / group.length - Math.PI / 2;
-      offsets.set(marker.key, [
-        Math.round(Math.cos(angle) * 20),
-        Math.round(Math.sin(angle) * 20),
-      ]);
-    });
+    const spacing = 44;
+    let first = 0;
+    for (let ring = 1; first < group.length; ring += 1) {
+      const count = Math.min(6 * ring, group.length - first);
+      const radius =
+        group.length <= 6
+          ? spacing / (2 * Math.sin(Math.PI / count))
+          : spacing * ring;
+      group.slice(first, first + count).forEach((marker, index) => {
+        const angle = (Math.PI * 2 * index) / count - Math.PI / 2;
+        offsets.set(marker.key, [
+          Math.round(Math.cos(angle) * radius),
+          Math.round(Math.sin(angle) * radius),
+        ]);
+      });
+      first += count;
+    }
   });
   return offsets;
 }
